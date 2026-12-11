@@ -1,0 +1,8 @@
+# App gerado pelo build.sh
+*.app/
+mac-app/build/
+
+# Modelo do Word da escola (contém nomes e logotipo)
+mac-app/Resources/modelo-word.docx
+
+.DS_Store

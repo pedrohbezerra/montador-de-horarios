@@ -1,0 +1,1309 @@
+<title>Montador de Horários</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* Layout: barra de abas no topo; cada aba é uma pilha de painéis; as grades seguem o formato do quadro de horários da escola */
+:root{
+  --bg:#f2f4f8; --surface:#ffffff; --surface2:#eceff5; --line:#d6dce6; --fg:#172030; --muted:#5a6578;
+  --accent:#2347c5; --accent-fg:#ffffff; --accent-soft:#e2e8ff;
+  --ok:#17744b; --ok-soft:#dbf2e5; --warn:#9a5800; --warn-soft:#fcefd3; --bad:#c0263a; --bad-soft:#fde2e6;
+  --chip-s:68%; --chip-l:91%; --chip-fg-l:24%; --chip-b-l:80%;
+  --font-d:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;
+  --font-b:"Figtree",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-m:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+  --r:10px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0f131a; --surface:#161b24; --surface2:#1d2330; --line:#2b3342; --fg:#e5e9f1; --muted:#97a1b4;
+  --accent:#86a0ff; --accent-fg:#0c1230; --accent-soft:#222c4d;
+  --ok:#5fd29a; --ok-soft:#13301f; --warn:#f0b24a; --warn-soft:#33270f; --bad:#ff7d8c; --bad-soft:#3b1a21;
+  --chip-s:38%; --chip-l:23%; --chip-fg-l:88%; --chip-b-l:34%; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f131a; --surface:#161b24; --surface2:#1d2330; --line:#2b3342; --fg:#e5e9f1; --muted:#97a1b4;
+  --accent:#86a0ff; --accent-fg:#0c1230; --accent-soft:#222c4d;
+  --ok:#5fd29a; --ok-soft:#13301f; --warn:#f0b24a; --warn-soft:#33270f; --bad:#ff7d8c; --bad-soft:#3b1a21;
+  --chip-s:38%; --chip-l:23%; --chip-fg-l:88%; --chip-b-l:34%; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--font-b);font-size:14px;line-height:1.45}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
+.wrap{max-width:1280px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--surface);border-bottom:1px solid var(--line)}
+header.top .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding-block:12px 0}
+.brand{display:flex;align-items:baseline;gap:10px;flex:1 1 auto;min-width:0}
+.brand h1{font-family:var(--font-d);font-size:22px;font-weight:700;margin:0;letter-spacing:-.01em}
+.save{font-size:12px;color:var(--muted)}
+nav.tabs{display:flex;gap:2px;overflow-x:auto;width:100%;scrollbar-width:none}
+nav.tabs button{font:600 14px var(--font-b);color:var(--muted);background:none;border:0;padding:10px 14px;border-bottom:3px solid transparent;cursor:pointer;white-space:nowrap}
+nav.tabs button[aria-selected="true"]{color:var(--fg);border-bottom-color:var(--accent)}
+nav.tabs button:hover{color:var(--fg)}
+main{padding-block:20px 60px;display:flex;flex-direction:column;gap:18px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:18px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.panel h2{font-family:var(--font-d);font-size:19px;margin:0;font-weight:700;text-wrap:balance}
+.panel h2 small,.sub{font-family:var(--font-b);font-size:13px;color:var(--muted);font-weight:500}
+.panel h3{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0;font-weight:700}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.between{justify-content:space-between}
+.grow{flex:1 1 220px;min-width:0}
+input[type=text],input[type=number],input[type=time],select{font:inherit;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:7px 10px;min-width:0}
+input[type=number]{width:64px}
+input:focus-visible,select:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.btn{font:600 13px var(--font-b);border-radius:8px;border:1px solid var(--line);background:var(--surface2);color:var(--fg);padding:8px 14px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.btn.big{font-size:15px;padding:11px 20px}
+.btn.ghost{background:none}
+.btn.danger{color:var(--bad)}
+.btn[data-armed="1"]{background:var(--bad);color:#fff;border-color:var(--bad)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.x{border:0;background:none;color:var(--muted);cursor:pointer;font-size:15px;line-height:1;padding:2px 4px;border-radius:4px}
+.x:hover{color:var(--bad);background:var(--bad-soft)}
+.x[data-armed="1"]{color:#fff;background:var(--bad)}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+.mono{font-family:var(--font-m);font-variant-numeric:tabular-nums}
+.subj{--h:210;background:hsl(var(--h) var(--chip-s) var(--chip-l));color:hsl(var(--h) 50% var(--chip-fg-l));border:1px solid hsl(var(--h) 45% var(--chip-b-l))}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-weight:600;font-size:12px;white-space:nowrap}
+.pill.ok{background:var(--ok-soft);color:var(--ok)}
+.pill.warn{background:var(--warn-soft);color:var(--warn)}
+.pill.bad{background:var(--bad-soft);color:var(--bad)}
+.pill.info{background:var(--accent-soft);color:var(--accent)}
+.banner{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:var(--warn-soft);color:var(--fg);border-radius:8px;padding:10px 14px}
+/* professores */
+.tcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,520px),1fr));gap:14px}
+.tcard{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.tcard header{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tcard .tname{font:700 16px var(--font-d);border-color:transparent;background:transparent;flex:1 1 160px;padding:4px 6px}
+.tcard .tname:hover,.tcard .tname:focus{border-color:var(--line);background:var(--surface)}
+.tcolor{width:28px;height:28px;padding:0;border:1px solid var(--line);border-radius:6px;background:none;cursor:pointer}
+.tag{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;padding:2px 7px;border-radius:5px;background:var(--surface2);color:var(--muted)}
+.tag.ex{background:var(--warn-soft);color:var(--warn)}
+.assigns{display:flex;flex-direction:column;gap:6px}
+.arow{display:grid;grid-template-columns:minmax(120px,170px) 1fr auto;gap:8px;align-items:center}
+.arow .subj{padding:3px 8px;border-radius:6px;font-weight:600;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chips{display:flex;flex-wrap:wrap;gap:4px}
+.chip{font:600 12px var(--font-b);border:1px solid var(--line);background:var(--surface2);color:var(--fg);border-radius:6px;padding:3px 8px;cursor:pointer}
+.chip.on{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.chip.taken{border-style:dashed}
+.chip .rm{color:var(--muted);margin-left:2px}
+.chip:hover .rm{color:var(--bad)}
+.assignForm{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-top:10px;border-top:1px dashed var(--line)}
+.assignForm select{flex:1 1 200px}
+details summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--muted)}
+details[open] summary{margin-bottom:10px}
+.avail{display:flex;flex-wrap:wrap;gap:16px}
+.avail table{border-collapse:collapse}
+.avail th,.avail td{padding:2px}
+.avail th{font-size:11px;font-weight:600;color:var(--muted)}
+.avail th button{font:600 11px var(--font-b);color:var(--muted);background:none;border:0;cursor:pointer;padding:2px 4px;border-radius:4px}
+.avail th button:hover{color:var(--fg);background:var(--surface2)}
+.avail td.t{font:500 11px var(--font-m);color:var(--muted);padding-right:6px;white-space:nowrap}
+.av{width:34px;height:22px;border-radius:5px;border:1px solid var(--line);background:var(--ok-soft);cursor:pointer;padding:0}
+.av.no{background:var(--bad-soft);border-color:var(--bad);background-image:repeating-linear-gradient(135deg,transparent 0 4px,color-mix(in srgb,var(--bad) 35%,transparent) 4px 5px)}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--muted);align-items:center;flex-wrap:wrap}
+.legend i{display:inline-block;width:16px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px;border:1px solid var(--line)}
+/* matriz */
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+table.matrix{border-collapse:collapse;width:100%;min-width:max-content}
+.matrix th,.matrix td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:middle}
+.matrix thead th{background:var(--surface2);font-size:12px;font-weight:700;color:var(--muted);position:sticky;top:0}
+.matrix thead th.cls{text-align:center;color:var(--fg);font-size:13px}
+.matrix td.nm{position:sticky;left:0;background:var(--surface);z-index:1}
+.matrix td.nm input{width:170px;font-weight:600}
+.matrix td select{width:132px;font-size:13px;padding:5px 6px}
+.matrix td select.none{color:var(--muted);border-style:dashed}
+.matrix tfoot td{background:var(--surface2);font-weight:600}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:0}
+.cls-chip{display:inline-flex;align-items:center;gap:2px;padding:3px 4px 3px 10px;border-radius:6px;background:var(--surface2);border:1px solid var(--line);font-weight:700}
+/* horário */
+.gen{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:start}
+@media (max-width:760px){.gen{grid-template-columns:1fr}}
+.progress{height:8px;border-radius:99px;background:var(--surface2);overflow:hidden}
+.progress>div{height:100%;width:0;background:var(--accent);transition:width .2s}
+.issues{display:flex;flex-direction:column;gap:4px;max-height:260px;overflow:auto;font-size:13px}
+.issues li{list-style:none;padding:5px 8px;border-radius:6px;background:var(--surface2)}
+.issues li.hard{background:var(--bad-soft)}
+.issues li.soft{background:var(--warn-soft)}
+.issues ul{margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{font:600 13px var(--font-b);background:var(--surface);color:var(--muted);border:0;padding:8px 14px;cursor:pointer;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent)}
+.grids{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,560px),1fr));gap:16px}
+.gcard{border:1px solid var(--line);border-radius:var(--r);background:var(--surface);overflow:hidden;min-width:0}
+.gcard h4{margin:0;padding:10px 14px;font:700 17px var(--font-d);display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-bottom:1px solid var(--line);background:var(--surface2)}
+.gcard h4 span{font:500 12px var(--font-b);color:var(--muted)}
+.gscroll{overflow-x:auto}
+table.tt{border-collapse:separate;border-spacing:3px;width:100%;table-layout:fixed;min-width:520px}
+.tt th{font-size:12px;font-weight:700;color:var(--muted);padding:4px}
+.tt th.time{width:92px;text-align:left;font:500 11px var(--font-m);white-space:nowrap}
+.tt th.time b{display:block;font:700 12px var(--font-b);color:var(--fg)}
+.tt td{padding:0;height:46px}
+.tt tr.brk td{height:auto;font-size:11px;text-align:center;color:var(--muted);letter-spacing:.2em;text-transform:uppercase;background:var(--surface2);border-radius:4px;padding:2px}
+.cell{width:100%;height:100%;border-radius:6px;padding:4px 6px;display:flex;flex-direction:column;justify-content:center;gap:1px;text-align:left;font:inherit;cursor:pointer;position:relative;overflow:hidden}
+.cell b{font-size:12.5px;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cell em{font-style:normal;font-size:11px;opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cell.empty{background:transparent;border:1px dashed var(--line);color:var(--muted)}
+.cell.sel{outline:3px solid var(--accent);outline-offset:1px}
+.cell.hard{box-shadow:inset 0 0 0 2px var(--bad)}
+.cell.hard::after{content:"!";position:absolute;right:4px;top:2px;font-weight:800;color:var(--bad);font-size:12px}
+.cell.soft{box-shadow:inset 0 0 0 2px var(--warn)}
+.cell .lock{position:absolute;right:4px;bottom:3px;width:11px;height:11px;opacity:.8}
+.cell.tcell{cursor:default}
+.cell.multi{flex-direction:column}
+table.big{border-collapse:separate;border-spacing:2px;min-width:max-content}
+.big th{font-size:12px;color:var(--muted);padding:4px 6px;white-space:nowrap}
+.big th.day{writing-mode:vertical-rl;transform:rotate(180deg);font:700 12px var(--font-b);color:var(--fg);background:var(--surface2);border-radius:4px}
+.big td{width:118px;height:40px;padding:0}
+.big .cell b{font-size:12px}
+.selbar{position:sticky;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:4;display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--fg);color:var(--bg);padding:10px 14px;border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.25)}
+.selbar .btn{background:transparent;color:var(--bg);border-color:color-mix(in srgb,var(--bg) 40%,transparent)}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:8px;font-weight:600;z-index:20;max-width:calc(100% - 32px)}
+.periods{display:flex;flex-direction:column;gap:6px}
+.periods .row{gap:6px}
+.periods .num{width:64px;font-weight:700}
+.brkline{font-size:12px;color:var(--muted);padding:4px 0 4px 70px;text-transform:uppercase;letter-spacing:.12em}
+.cols2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:18px}
+label.opt{display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
+label.opt input{margin-top:3px}
+label.opt span b{display:block}
+.empty-state{padding:30px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:var(--r)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media (max-width:520px){.arow{grid-template-columns:1fr auto}.arow .chips{grid-column:1/-1;order:3}}
+</style>
+
+<header class="top"><div class="wrap">
+  <div class="brand"><h1>Montador de Horários</h1><span class="save" id="saveStatus">Carregando…</span></div>
+  <nav class="tabs" role="tablist" id="tabs">
+    <button role="tab" data-tab="prof" aria-selected="true">Professores</button>
+    <button role="tab" data-tab="disc" aria-selected="false">Disciplinas e turmas</button>
+    <button role="tab" data-tab="hor" aria-selected="false">Gerar horário</button>
+    <button role="tab" data-tab="aju" aria-selected="false">Horários do sinal e regras</button>
+  </nav>
+</div></header>
+<main class="wrap" id="app"></main>
+<div class="toast" id="toast" hidden></div>
+<input type="file" id="importFile" accept=".json,application/json" hidden>
+<input type="file" id="templateFile" accept=".docx" hidden>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="modelo-word.js" onerror="window.MODELO_WORD_B64=null"></script>
+<script>
+/*SOLVER-START*/
+const DAYS=['Segunda','Terça','Quarta','Quinta','Sexta'];
+const DAYS_S=['Seg','Ter','Qua','Qui','Sex'];
+const HUES={'Português':222,'Redação':258,'Matemática':6,'História':30,'Geografia':140,'Ciências':112,'Biologia':95,'Química':282,'Física':192,'Espanhol':346,'Inglês':204,'Filosofia':300,'Sociologia':318,'Educação Física':168,'Arte':330,'Ensino Religioso':46,'Empreendedorismo':62,'Projeto de Vida':78,'Educação Financeira':155};
+function hueFor(name){ if(HUES[name]!=null) return HUES[name]; let h=0; for(const ch of name) h=(h*31+ch.charCodeAt(0))%360; return h; }
+function uid(){ return Math.random().toString(36).slice(2,9); }
+function toMin(t){ const [h,m]=String(t).split(':').map(Number); return (h||0)*60+(m||0); }
+
+const FUND=[['Ensino Religioso',1],['Português',4],['Redação',2],['Matemática',4],['História',2],['Geografia',2],['Ciências',2],['Espanhol',2],['Filosofia',1],['Inglês',2],['Educação Física',1],['Arte',1],['Empreendedorismo',1]];
+const MED=[['Arte',1],['Português',4],['Inglês',2],['Educação Física',1],['Matemática',4],['Redação',2],['Biologia',2],['Química',2],['Física',2],['História',3],['Geografia',2],['Filosofia',1],['Sociologia',1],['Projeto de Vida',1],['Educação Financeira',1],['Espanhol',1]];
+const EXAMPLES=[
+ ['Ana Ribeiro',[['F','Português',['6A','6B','7A','7B']],['F','Redação',['6A']]]],
+ ['Bruno Lima',[['F','Português',['8A','9A','9B']],['F','Redação',['6B','7A','7B']]]],
+ ['Rita Gomes',[['F','Redação',['8A','9A','9B']]]],
+ ['Carla Mendes',[['M','Português','*'],['M','Redação','*']]],
+ ['Diego Souza',[['F','Matemática',['6A','6B','7A','7B']]]],
+ ['Elisa Rocha',[['F','Matemática',['8A','9A','9B']],['M','Física','*']]],
+ ['Fábio Costa',[['M','Matemática','*'],['M','Educação Financeira','*']]],
+ ['Gabriela Nunes',[['F','História','*'],['F','Filosofia','*']]],
+ ['Henrique Alves',[['M','História','*'],['M','Filosofia','*'],['M','Sociologia','*'],['M','Projeto de Vida','*']]],
+ ['Igor Martins',[['F','Geografia','*'],['M','Geografia','*']]],
+ ['Júlia Freitas',[['F','Ciências','*'],['M','Biologia','*']]],
+ ['Lucas Pereira',[['M','Química','*'],['F','Empreendedorismo','*']],4],
+ ['Marina Duarte',[['F','Inglês','*'],['M','Inglês','*']]],
+ ['Nádia Campos',[['F','Espanhol','*'],['M','Espanhol','*']]],
+ ['Otávio Reis',[['F','Educação Física','*'],['M','Educação Física','*']],0],
+ ['Paula Teixeira',[['F','Arte','*'],['M','Arte','*'],['F','Ensino Religioso','*']]]
+];
+
+function defaultState(withExamples){
+  const S={v:1,days:DAYS.slice(),
+    levels:{
+      F:{name:'Fundamental',turno:'Manhã',breakAfter:3,periods:[['07:30','08:20'],['08:20','09:10'],['09:10','10:00'],['10:30','11:20'],['11:20','11:45']]},
+      M:{name:'Médio',turno:'Manhã',breakAfter:4,periods:[['07:30','08:20'],['08:20','09:10'],['09:10','10:00'],['10:00','10:40'],['11:10','12:00'],['12:00','12:45']]}
+    },
+    classes:[],subjects:[],teachers:[],assign:{},schedule:{},
+    options:{mode:'max',maxPD:2,avoidBreak:true,avoidGaps:true,intensity:'normal'},
+    generatedAt:null};
+  ['6A','6B','7A','7B','8A','9A','9B'].forEach(n=>S.classes.push({id:uid(),name:n,level:'F'}));
+  ['1A','2A','3A','3B'].forEach(n=>S.classes.push({id:uid(),name:n,level:'M'}));
+  FUND.forEach(([n,w])=>S.subjects.push({id:uid(),name:n,level:'F',weekly:w,hue:hueFor(n)}));
+  MED.forEach(([n,w])=>S.subjects.push({id:uid(),name:n,level:'M',weekly:w,hue:hueFor(n)}));
+  if(withExamples){
+    EXAMPLES.forEach(([name,list,offDay])=>{
+      const t={id:uid(),name,example:true,unav:[]}; S.teachers.push(t);
+      list.forEach(([L,sn,cls])=>{
+        const s=S.subjects.find(x=>x.level===L&&x.name===sn);
+        S.classes.filter(c=>c.level===L&&(cls==='*'||cls.includes(c.name))).forEach(c=>{S.assign[c.id+'|'+s.id]=t.id;});
+      });
+      if(offDay!=null) Object.keys(S.levels).forEach(L=>S.levels[L].periods.forEach((_,p)=>t.unav.push(offDay+'|'+L+'|'+p)));
+    });
+  }
+  return S;
+}
+
+function reqDoubles(n,opt){
+  if(n<2) return 0;
+  const maxPD=Math.max(1,opt.maxPD||2);
+  if(maxPD<2) return 0;
+  return opt.mode==='max'?Math.floor(n/2):1;
+}
+
+/* Modelo numérico para busca e diagnóstico */
+function buildModel(S){
+  const D=S.days.length, Ls=Object.keys(S.levels);
+  const gl=[], gi={};
+  Ls.forEach(L=>S.levels[L].periods.forEach((p,i)=>{gi[L+'|'+i]=gl.length; gl.push({L,i,s:toMin(p[0]),e:toMin(p[1])});}));
+  const G=gl.length;
+  const ovList=gl.map(()=>[]);
+  for(let g=0;g<G;g++) for(let h=g+1;h<G;h++) if(gl[g].s<gl[h].e&&gl[h].s<gl[g].e) ovList[g].push(h);
+  const order=[...Array(G).keys()].sort((a,b)=>gl[a].s-gl[b].s||gl[a].e-gl[b].e);
+  const tIdx={}; S.teachers.forEach((t,i)=>{tIdx[t.id]=i;});
+  const T=S.teachers.length;
+  const unav=new Uint8Array(Math.max(1,T*D*G));
+  S.teachers.forEach((t,ti)=>(t.unav||[]).forEach(k=>{const [d,L,p]=k.split('|'); const g=gi[L+'|'+p]; if(g!=null&&+d<D) unav[(ti*D+(+d))*G+g]=1;}));
+  const opt=S.options||{};
+  const classes=[], errors=[], warnings=[];
+  S.classes.forEach(c=>{
+    const lv=S.levels[c.level]; if(!lv) return;
+    const P=lv.periods.length, N=D*P;
+    const subs=S.subjects.filter(s=>s.level===c.level&&s.weekly>0).map(s=>{
+      const tid=S.assign[c.id+'|'+s.id]; const t=tid!=null&&tIdx[tid]!=null?tIdx[tid]:-1;
+      return {id:s.id,name:s.name,n:s.weekly,t,req:reqDoubles(s.weekly,opt)};
+    });
+    const total=subs.reduce((a,s)=>a+s.n,0);
+    if(total>N) errors.push(`Turma ${c.name}: ${total} aulas para ${N} horários. Reduza ${total-N} aula(s) em "Disciplinas e turmas".`);
+    else if(total<N) warnings.push(`Turma ${c.name}: ${N-total} horário(s) ficarão vagos (${total} de ${N}).`);
+    subs.forEach(s=>{ if(s.t<0) warnings.push(`Turma ${c.name}: ${s.name} está sem professor.`); });
+    const gOf=new Int16Array(P); for(let p=0;p<P;p++) gOf[p]=gi[c.level+'|'+p];
+    const sIdx={}; subs.forEach((s,i)=>{sIdx[s.id]=i;});
+    classes.push({id:c.id,name:c.name,L:c.level,P,N,brk:lv.breakAfter,subs,sIdx,gOf,
+      grid:new Int16Array(N).fill(-1),locked:new Uint8Array(N),
+      _cnt:new Int16Array(subs.length),_last:new Int16Array(subs.length),_run:new Int16Array(subs.length),_found:new Int16Array(subs.length)});
+  });
+  // carga x disponibilidade
+  S.teachers.forEach((t,ti)=>{
+    let load=0; classes.forEach(c=>c.subs.forEach(s=>{ if(s.t===ti) load+=s.n; }));
+    if(!load) return;
+    const levels=new Set(); classes.forEach(c=>c.subs.forEach(s=>{ if(s.t===ti) levels.add(c.L); }));
+    let free=0; for(let d=0;d<D;d++){ const seen=new Set(); gl.forEach((x,g)=>{ if(levels.has(x.L)&&!unav[(ti*D+d)*G+g]){ seen.add(x.s+'-'+x.e);} }); free+=seen.size; }
+    if(load>free) errors.push(`${t.name}: tem ${load} aulas atribuídas, mas só ${free} horários livres na semana. Libere mais horários desse professor ou passe alguma turma para outro.`);
+    levels.forEach(L=>{
+      let dbl=0; classes.forEach(c=>{ if(c.L===L) c.subs.forEach(s=>{ if(s.t===ti) dbl+=s.req; }); });
+      const P=S.levels[L].periods.length; let cap=0;
+      for(let d=0;d<D;d++){ let run=0,pairs=0; for(let p=0;p<P;p++){ if(unav[(ti*D+d)*G+gi[L+'|'+p]]){ pairs+=Math.floor(run/2); run=0; } else run++; } pairs+=Math.floor(run/2); cap+=pairs; }
+      if(dbl>cap) warnings.push(`${t.name}: teria ${dbl} aulas duplas no ${S.levels[L].name}, mas cabem no máximo ${cap} na semana dele. Algumas aulas ficarão sozinhas.`);
+    });
+  });
+  const W={conf:1000,unav:1000,dbl:150,exc:200,split:25,brk:opt.avoidBreak?8:0,gap:opt.avoidGaps?2:0};
+  return {D,G,gl,gi,ovList,order,T,unav,classes,errors,warnings,W,maxPD:Math.max(1,opt.maxPD||2),occ:new Int16Array(Math.max(1,T*D*G))};
+}
+
+function loadGrid(m,S){
+  m.classes.forEach(c=>{
+    const sc=S.schedule&&S.schedule[c.id];
+    if(!sc||!sc.c||sc.c.length!==c.N) return;
+    for(let i=0;i<c.N;i++){ const si=c.sIdx[sc.c[i]]; c.grid[i]=si==null?-1:si; c.locked[i]=sc.k&&sc.k[i]?1:0; }
+  });
+}
+
+function classCost(m,c){
+  const P=c.P,g=c.grid,nS=c.subs.length,W=m.W,cnt=c._cnt,last=c._last,run=c._run,found=c._found;
+  let cost=0; found.fill(0);
+  for(let d=0;d<m.D;d++){
+    cnt.fill(0); last.fill(-9);
+    const base=d*P;
+    for(let p=0;p<P;p++){
+      const s=g[base+p]; if(s<0) continue;
+      cnt[s]++;
+      if(last[s]===p-1){ run[s]++; if((run[s]&1)===0){ found[s]++; if(p===c.brk) cost+=W.brk; } }
+      else { if(cnt[s]>1) cost+=W.split; run[s]=1; }
+      last[s]=p;
+    }
+    for(let s=0;s<nS;s++) if(cnt[s]>m.maxPD) cost+=(cnt[s]-m.maxPD)*W.exc;
+  }
+  for(let s=0;s<nS;s++){ const r=c.subs[s].req; if(found[s]<r) cost+=(r-found[s])*W.dbl; }
+  return cost;
+}
+
+function tdCost(m,t,d){
+  const G=m.G,base=(t*m.D+d)*G,occ=m.occ,W=m.W; let cost=0;
+  for(let g=0;g<G;g++){
+    const k=occ[base+g]; if(!k) continue;
+    if(k>1) cost+=k*(k-1)/2*W.conf;
+    if(m.unav[base+g]) cost+=k*W.unav;
+    const ol=m.ovList[g]; for(let j=0;j<ol.length;j++){ const o=occ[base+ol[j]]; if(o) cost+=k*o*W.conf; }
+  }
+  if(W.gap){
+    let pe=-1;
+    for(let j=0;j<G;j++){ const g=m.order[j]; if(!occ[base+g]) continue;
+      if(pe>=0){ const idle=m.gl[g].s-pe; if(idle>0&&idle<=150){ const u=Math.floor((idle+10)/50); if(u>0) cost+=u*W.gap; } }
+      if(m.gl[g].e>pe) pe=m.gl[g].e; }
+  }
+  return cost;
+}
+
+function occAdj(m,c,pos,s,delta){
+  if(s<0) return; const t=c.subs[s].t; if(t<0) return;
+  const d=(pos/c.P)|0, p=pos-d*c.P;
+  m.occ[(t*m.D+d)*m.G+c.gOf[p]]+=delta;
+}
+function rebuildOcc(m){
+  m.occ.fill(0);
+  m.classes.forEach(c=>{ for(let i=0;i<c.N;i++) occAdj(m,c,i,c.grid[i],1); });
+}
+function totalCost(m){
+  let tot=0; m.cc=m.classes.map(c=>classCost(m,c)); m.cc.forEach(x=>tot+=x);
+  m.td=new Float64Array(Math.max(1,m.T*m.D));
+  for(let t=0;t<m.T;t++) for(let d=0;d<m.D;d++){ const v=tdCost(m,t,d); m.td[t*m.D+d]=v; tot+=v; }
+  m.total=tot; return tot;
+}
+function swapPos(m,c,a,b){
+  const g=c.grid,sa=g[a],sb=g[b];
+  occAdj(m,c,a,sa,-1); occAdj(m,c,b,sb,-1);
+  g[a]=sb; g[b]=sa;
+  occAdj(m,c,a,sb,1); occAdj(m,c,b,sa,1);
+}
+
+/* Cada turma é montada em blocos: aulas duplas (2 células seguidas no mesmo dia) e aulas simples.
+   Os movimentos da busca preservam os blocos, então as duplas nunca se desfazem. */
+function initFill(m){
+  m.classes.forEach(c=>{
+    const P=c.P, N=c.N, g=c.grid;
+    for(let i=0;i<N;i++) if(!c.locked[i]) g[i]=-1;
+    c.ps=new Uint8Array(N);
+    const remaining=c.subs.map(s=>s.n);
+    for(let i=0;i<N;i++) if(c.locked[i]&&g[i]>=0) remaining[g[i]]--;
+    const lockedPairs=c.subs.map(()=>0);
+    for(let i=0;i<N-1;i++){ const p=i%P; if(p<P-1&&c.locked[i]&&c.locked[i+1]&&g[i]>=0&&g[i]===g[i+1]){ lockedPairs[g[i]]++; i++; } }
+    const isFree=i=>!c.locked[i]&&g[i]<0;
+    const want=c.subs.map((s,i)=>Math.min(Math.max(0,s.req-lockedPairs[i]),Math.floor(Math.max(0,remaining[i])/2)));
+    let bestTry=null;
+    for(let tryN=0;tryN<60;tryN++){
+      for(let i=0;i<N;i++) if(!c.locked[i]){ g[i]=-1; c.ps[i]=0; }
+      const rem=remaining.slice(); let placedAll=true;
+      const order=c.subs.map((s,i)=>i).filter(i=>want[i]>0).sort((a,b)=>want[b]-want[a]||Math.random()-.5);
+      for(const s of order){
+        const usedDays=new Set();
+        for(let k=0;k<want[s];k++){
+          const cand=[];
+          for(let pass=0;pass<2&&!cand.length;pass++)
+            for(let d=0;d<m.D;d++){ if(pass===0&&usedDays.has(d)) continue; for(let p=0;p<P-1;p++){ const a=d*P+p; if(isFree(a)&&isFree(a+1)) cand.push({a,w:(p+1===c.brk&&m.W.brk)?1:4}); } }
+          if(!cand.length){ placedAll=false; break; }
+          const pool=[]; cand.forEach(x=>{for(let q=0;q<x.w;q++) pool.push(x.a);});
+          const a=pool[(Math.random()*pool.length)|0];
+          g[a]=s; g[a+1]=s; c.ps[a]=1; rem[s]-=2; usedDays.add((a/P)|0);
+        }
+        if(!placedAll) break;
+      }
+      const singles=[]; c.subs.forEach((_,s)=>{ for(let k=0;k<rem[s];k++) singles.push(s); });
+      singles.sort(()=>Math.random()-.5);
+      const free=[]; for(let i=0;i<N;i++) if(isFree(i)) free.push(i);
+      free.sort(()=>Math.random()-.5);
+      for(let k=0;k<free.length&&k<singles.length;k++) g[free[k]]=singles[k];
+      if(placedAll){ bestTry=null; break; }
+      if(!bestTry) bestTry={g:Int16Array.from(g),ps:Uint8Array.from(c.ps)};
+    }
+    if(bestTry){ g.set(bestTry.g); c.ps.set(bestTry.ps); }
+    c.free=[]; c.pairStarts=[];
+    for(let i=0;i<N;i++) if(!c.locked[i]) c.free.push(i);
+    for(let i=0;i<N;i++){ const p=i%P; if(p<P-1&&!c.locked[i]&&!c.locked[i+1]) c.pairStarts.push(i); }
+  });
+  rebuildOcc(m);
+  return totalCost(m);
+}
+
+function tryMove(m,ci,mv,temp){
+  const c=m.classes[ci], g=c.grid, P=c.P, D=m.D, sw=mv.sw;
+  const keys=[];
+  for(let j=0;j<sw.length;j+=2){
+    const a=sw[j],b=sw[j+1],da=(a/P)|0,db=(b/P)|0;
+    const sa=g[a],sb=g[b];
+    const ta=sa>=0?c.subs[sa].t:-1, tb=sb>=0?c.subs[sb].t:-1;
+    if(ta>=0){ keys.push(ta*D+da); keys.push(ta*D+db); }
+    if(tb>=0){ keys.push(tb*D+da); keys.push(tb*D+db); }
+  }
+  const uk=[]; for(const k of keys) if(uk.indexOf(k)<0) uk.push(k);
+  let before=m.cc[ci]; for(const k of uk) before+=m.td[k];
+  for(let j=0;j<sw.length;j+=2) swapPos(m,c,sw[j],sw[j+1]);
+  const ncc=classCost(m,c); let after=ncc; const ntd=[];
+  for(const k of uk){ const v=tdCost(m,(k/D)|0,k%D); ntd.push(v); after+=v; }
+  const delta=after-before;
+  if(delta<=0||Math.random()<Math.exp(-delta/temp)){
+    m.cc[ci]=ncc; uk.forEach((k,i)=>{m.td[k]=ntd[i];}); m.total+=delta;
+    if(mv.fl) for(let j=0;j<mv.fl.length;j+=2) c.ps[mv.fl[j]]=mv.fl[j+1];
+    return true;
+  }
+  for(let j=sw.length-2;j>=0;j-=2) swapPos(m,c,sw[j],sw[j+1]);
+  return false;
+}
+
+function pairOf(c,i){ if(c.ps[i]) return i; if(i>0&&c.ps[i-1]) return i-1; return -1; }
+function randomMove(m,c){
+  const fr=c.free; if(!fr||fr.length<2) return null;
+  const g=c.grid, r=Math.random();
+  const a=fr[(Math.random()*fr.length)|0];
+  if(r<0.12){
+    // troca livre: pode desfazer uma dupla quando isso evita conflito
+    const b=fr[(Math.random()*fr.length)|0];
+    if(a===b||g[a]===g[b]) return null;
+    const fl=[]; const pa=pairOf(c,a), pb=pairOf(c,b);
+    if(pa>=0) fl.push(pa,0); if(pb>=0&&pb!==pa) fl.push(pb,0);
+    return {sw:[a,b],fl};
+  }
+  if(r<0.5){
+    const b=fr[(Math.random()*fr.length)|0];
+    if(a===b||g[a]===g[b]||pairOf(c,a)>=0||pairOf(c,b)>=0) return null;
+    return {sw:[a,b]};
+  }
+  const pa=pairOf(c,a); if(pa<0) return null;
+  if(r<0.75){
+    const pb=pairOf(c,fr[(Math.random()*fr.length)|0]);
+    if(pb<0||pb===pa||(g[pa]===g[pb])) return null;
+    return {sw:[pa,pb,pa+1,pb+1]};
+  }
+  const ps=c.pairStarts; const b=ps[(Math.random()*ps.length)|0];
+  if(b===pa) return null;
+  for(const x of [b,b+1]){ if(x===pa||x===pa+1) continue; if(pairOf(c,x)>=0) return null; }
+  if(b===pa+1) return {sw:[pa,pa+2],fl:[pa,0,pa+1,1]};
+  if(b===pa-1) return {sw:[pa+1,pa-1],fl:[pa,0,pa-1,1]};
+  if(g[b]===g[pa]&&g[b+1]===g[pa]) return null;
+  return {sw:[pa,b,pa+1,b+1],fl:[pa,0,b,1]};
+}
+
+// Reconhece duplas que surgiram por trocas livres, para que passem a se mover juntas.
+function reflag(m,c){
+  const P=c.P, g=c.grid; c.ps.fill(0);
+  for(let d=0;d<m.D;d++) for(let p=0;p<P-1;p++){
+    const i=d*P+p;
+    if(g[i]>=0&&g[i]===g[i+1]&&!c.locked[i]&&!c.locked[i+1]){ c.ps[i]=1; p++; }
+  }
+}
+
+function badClasses(m){
+  const out=[];
+  m.classes.forEach((c,ci)=>{
+    if(m.cc[ci]>=m.W.exc){ out.push(ci); return; }
+    for(let i=0;i<c.N;i++){ const s=c.grid[i]; if(s<0) continue; const t=c.subs[s].t; if(t<0) continue; const d=(i/c.P)|0; if(m.td[t*m.D+d]>=m.W.conf){ out.push(ci); return; } }
+  });
+  return out;
+}
+
+// Quantidade de problemas graves: professor em dois lugares ou fora do horário disponível.
+function hardCount(m){
+  const G=m.G,occ=m.occ; let n=0;
+  for(let t=0;t<m.T;t++) for(let d=0;d<m.D;d++){
+    const base=(t*m.D+d)*G;
+    for(let g=0;g<G;g++){ const k=occ[base+g]; if(!k) continue;
+      if(k>1) n+=k*(k-1)/2;
+      if(m.unav[base+g]) n+=k;
+      const ol=m.ovList[g]; for(let j=0;j<ol.length;j++){ const o=occ[base+ol[j]]; if(o) n+=k*o; } }
+  }
+  return n;
+}
+
+// Busca local gulosa nas aulas em conflito: testa todas as trocas na turma e fica com as que melhoram.
+function repair(m,rounds){
+  for(let r=0;r<rounds;r++){
+    let improved=false;
+    m.classes.forEach((c,ci)=>{
+      for(let i=0;i<c.N;i++){
+        if(c.locked[i]) continue;
+        const s=c.grid[i]; if(s<0) continue; const t=c.subs[s].t; if(t<0) continue;
+        const d=(i/c.P)|0; if(m.td[t*m.D+d]<m.W.conf) continue;
+        const before=m.total;
+        const order=c.free.slice().sort(()=>Math.random()-.5);
+        for(const b of order){
+          if(b===i||c.grid[b]===c.grid[i]) continue;
+          const fl=[]; const pa=pairOf(c,i), pb=pairOf(c,b);
+          if(pa>=0) fl.push(pa,0); if(pb>=0&&pb!==pa) fl.push(pb,0);
+          if(tryMove(m,ci,{sw:[i,b],fl},1e-9)&&m.total<before){ improved=true; break; }
+        }
+      }
+      reflag(m,c);
+    });
+    if(!improved) break;
+  }
+}
+
+function createSolver(S){
+  const m=buildModel(S); loadGrid(m,S);
+  const lockedSnap=m.classes.map(c=>({g:Int16Array.from(c.grid),k:Uint8Array.from(c.locked)}));
+  const intensity=(S.options&&S.options.intensity)||'normal';
+  const ITER={rapida:300000,normal:1000000,intensa:2500000}[intensity]||1000000;
+  const ATT={rapida:2,normal:4,intensa:6}[intensity]||4;
+  // Se ainda houver conflito, continua tentando sozinho até este limite de tempo.
+  const MAXMS={rapida:12000,normal:40000,intensa:90000}[intensity]||40000;
+  // Sem conflitos, ainda usa um tempo extra para juntar mais aulas duplas.
+  const POLISHMS={rapida:3000,normal:12000,intensa:30000}[intensity]||12000;
+  const t0=Date.now();
+  let attempt=0,iter=0,best=null,bestCost=Infinity,bestHard=Infinity,bad=[],T0=250,T1=0.4;
+  let done=m.classes.length===0||m.errors.length>0;
+  function snapshot(){ return {g:m.classes.map(c=>Int16Array.from(c.grid)),ps:m.classes.map(c=>Uint8Array.from(c.ps))}; }
+  function consider(){
+    const h=hardCount(m);
+    if(h<bestHard||(h===bestHard&&m.total<bestCost)){ bestHard=h; bestCost=m.total; best=snapshot(); }
+  }
+  function startAttempt(){
+    if(best&&attempt%2===1){
+      // recomeça do melhor horário encontrado, com um "chacoalhão" menor
+      m.classes.forEach((c,i)=>{ c.grid.set(best.g[i]); c.ps.set(best.ps[i]); });
+      rebuildOcc(m); totalCost(m); T0=60;
+    } else {
+      m.classes.forEach((c,i)=>{ c.grid.set(lockedSnap[i].g); c.locked.set(lockedSnap[i].k); });
+      initFill(m); T0=250;
+    }
+    iter=0; bad=badClasses(m);
+  }
+  if(!done) startAttempt();
+  function step(budget){
+    if(done) return status();
+    const nC=m.classes.length;
+    for(let k=0;k<budget;k++){
+      if(iter>=ITER){
+        repair(m,6); consider();
+        attempt++;
+        const elapsed=Date.now()-t0;
+        if((attempt>=ATT&&((bestHard===0&&elapsed>POLISHMS)||elapsed>MAXMS))||(bestHard===0&&bestCost<m.W.split)){ done=true; break; }
+        startAttempt(); continue;
+      }
+      const temp=T0*Math.pow(T1/T0,iter/ITER);
+      if(iter%4000===0){
+        bad=badClasses(m);
+        if(iter%20000===0) m.classes.forEach(c=>reflag(m,c));
+        if(iter%40000===0) consider();
+      }
+      const ci=(bad.length&&Math.random()<0.5)?bad[(Math.random()*bad.length)|0]:(Math.random()*nC)|0;
+      const mv=randomMove(m,m.classes[ci]);
+      if(mv) tryMove(m,ci,mv,temp);
+      iter++;
+    }
+    return status();
+  }
+  function status(){
+    const elapsed=Date.now()-t0;
+    let prog;
+    if(done) prog=1;
+    else if(attempt<ATT) prog=Math.min(0.99,(attempt+iter/ITER)/ATT);
+    else prog=Math.min(0.99,elapsed/(bestHard===0?POLISHMS:MAXMS));
+    return {done,progress:prog,attempt:attempt+1,attempts:ATT,extra:attempt>=ATT,hard:bestHard,elapsed,cost:bestCost};
+  }
+  function result(){
+    if(best) m.classes.forEach((c,i)=>c.grid.set(best.g[i]));
+    const out={};
+    m.classes.forEach(c=>{ out[c.id]={c:Array.from(c.grid,s=>s>=0?c.subs[s].id:''),k:Array.from(c.locked)}; });
+    return out;
+  }
+  return {m,step,result,get done(){return done;}};
+}
+
+/* Diagnóstico legível de um horário */
+function diagnose(S){
+  const m=buildModel(S); loadGrid(m,S); rebuildOcc(m);
+  const flags={}; m.classes.forEach(c=>{flags[c.id]=new Array(c.N).fill(null);});
+  const issues=[];
+  const fl=(cid,pos,lvl,msg)=>{ const f=flags[cid]; if(!f[pos]) f[pos]={lvl,msg:[msg]}; else { if(lvl==='hard') f[pos].lvl='hard'; f[pos].msg.push(msg); } };
+  const P2=(L,p)=>{const x=S.levels[L].periods[p]; return x[0];};
+  // professores
+  const at={}; // t|d -> list
+  m.classes.forEach(c=>{ for(let i=0;i<c.N;i++){ const s=c.grid[i]; if(s<0) continue; const t=c.subs[s].t; if(t<0) continue; const d=(i/c.P)|0,p=i%c.P; (at[t+'|'+d]=at[t+'|'+d]||[]).push({c,i,p,g:c.gOf[p],s}); } });
+  Object.keys(at).forEach(k=>{
+    const [t,d]=k.split('|').map(Number); const list=at[k]; const tn=S.teachers[t].name;
+    list.forEach(x=>{ if(m.unav[(t*m.D+d)*m.G+x.g]){ const msg=`${tn} está indisponível ${S.days[d]} às ${P2(x.c.L,x.p)}`; fl(x.c.id,x.i,'hard',msg); issues.push({lvl:'hard',kind:'Indisponibilidade',msg:`${x.c.name}: ${msg}.`}); } });
+    for(let a=0;a<list.length;a++) for(let b=a+1;b<list.length;b++){
+      const A=list[a],B=list[b],ga=m.gl[A.g],gb=m.gl[B.g];
+      if(ga.s<gb.e&&gb.s<ga.e){
+        const msg=`${tn} tem ${A.c.name} (${P2(A.c.L,A.p)}) e ${B.c.name} (${P2(B.c.L,B.p)}) ao mesmo tempo, ${S.days[d]}`;
+        fl(A.c.id,A.i,'hard',msg); fl(B.c.id,B.i,'hard',msg);
+        issues.push({lvl:'hard',kind:'Conflito de professor',msg:msg+'.'});
+      }
+    }
+  });
+  // turmas
+  m.classes.forEach(c=>{
+    const P=c.P;
+    c.subs.forEach((s,si)=>{
+      let found=0,placed=0; const cells=[];
+      for(let d=0;d<m.D;d++){
+        const ps=[]; for(let p=0;p<P;p++) if(c.grid[d*P+p]===si) ps.push(p);
+        placed+=ps.length; ps.forEach(p=>cells.push(d*P+p));
+        if(ps.length>m.maxPD){ issues.push({lvl:'soft',kind:'Muitas aulas no mesmo dia',msg:`${c.name}: ${s.name} tem ${ps.length} aulas na ${S.days[d]} (máximo ${m.maxPD}).`}); ps.forEach(p=>fl(c.id,d*P+p,'soft',`${ps.length} aulas de ${s.name} no mesmo dia`)); }
+        let run=0,lp=-9;
+        ps.forEach(p=>{ if(lp===p-1){run++; if(run%2===0) found++;} else run=1; lp=p; });
+        if(ps.length>=2&&ps[ps.length-1]-ps[0]!==ps.length-1){ issues.push({lvl:'soft',kind:'Aulas separadas no dia',msg:`${c.name}: ${s.name} aparece separada na ${S.days[d]}.`}); }
+      }
+      if(placed<s.n) issues.push({lvl:'hard',kind:'Aulas faltando',msg:`${c.name}: ${s.name} tem ${placed} de ${s.n} aulas no quadro.`});
+      if(found<s.req){
+        issues.push({lvl:'soft',kind:'Aulas sozinhas (sem dupla)',msg:`${c.name}: ${s.name} ficou com ${found} de ${s.req} aula(s) dupla(s) desejada(s).`});
+        cells.forEach(i=>fl(c.id,i,'soft',`${s.name} sem aula dupla suficiente`));
+      }
+    });
+  });
+  const hard=issues.filter(x=>x.lvl==='hard').length, soft=issues.length-hard;
+  return {issues,flags,hard,soft,errors:m.errors,warnings:m.warnings};
+}
+/*SOLVER-END*/
+</script>
+
+<script>
+/* ---------- estado e persistência ---------- */
+const STORE_KEY='montador-horarios-v1';
+let S=null, dbDoc=null, lastSavedJson='', saveTimer=null, pendingSave=false, storeMode='local';
+let TAB='prof', VIEW='turma', VIEWSEL='all', SEARCH='', SEL=null, RUN=null, DIAG=null;
+const formState={};
+const openAvail=new Set();
+
+function sanitize(st){
+  if(!st||!st.levels||!st.classes) return defaultState(true);
+  st.options=Object.assign({mode:'max',maxPD:2,avoidBreak:true,avoidGaps:true,intensity:'normal',docTitle:'HORÁRIO DE AULAS – FUNDAMENTAL II',docYear:String(new Date().getFullYear())},st.options||{});
+  Object.values(st.levels).forEach(lv=>{ if(!lv.turno) lv.turno='Manhã'; });
+  st.assign=st.assign||{}; st.schedule=st.schedule||{}; st.teachers=st.teachers||[]; st.subjects=st.subjects||[];
+  st.days=st.days&&st.days.length?st.days:DAYS.slice();
+  st.teachers.forEach(t=>{t.unav=t.unav||[];});
+  // remove referências quebradas
+  const cids=new Set(st.classes.map(c=>c.id)), sids=new Set(st.subjects.map(s=>s.id)), tids=new Set(st.teachers.map(t=>t.id));
+  Object.keys(st.assign).forEach(k=>{const [c,s]=k.split('|'); if(!cids.has(c)||!sids.has(s)||!tids.has(st.assign[k])) delete st.assign[k];});
+  Object.keys(st.schedule).forEach(cid=>{
+    const c=st.classes.find(x=>x.id===cid); const lv=c&&st.levels[c.level];
+    const sc=st.schedule[cid];
+    if(!lv||!sc||!sc.c||sc.c.length!==st.days.length*lv.periods.length){ delete st.schedule[cid]; return; }
+    sc.c=sc.c.map(id=>sids.has(id)?id:''); sc.k=sc.k||sc.c.map(()=>0);
+  });
+  return st;
+}
+function setStatus(t){ document.getElementById('saveStatus').textContent=t; }
+function localSave(json){ try{ localStorage.setItem(STORE_KEY,json); return true; }catch(e){ return false; } }
+function localLoad(){ try{ const j=localStorage.getItem(STORE_KEY); return j?JSON.parse(j):null; }catch(e){ return null; } }
+
+function changed(opts){
+  DIAG=null;
+  pendingSave=true; setStatus('Salvando…');
+  clearTimeout(saveTimer); saveTimer=setTimeout(doSave,700);
+  if(!opts||opts.render!==false) render();
+}
+async function doSave(){
+  const json=JSON.stringify(S);
+  localSave(json);
+  if(dbDoc){
+    try{ await dbDoc.set({json,updatedAt:Date.now()}); lastSavedJson=json; pendingSave=false; setStatus('Salvo'); }
+    catch(e){ pendingSave=false; setStatus(e&&e.code==='permission_denied'?'Somente leitura: alterações não são salvas':'Não foi possível salvar agora. Tente de novo em instantes.'); }
+  } else { pendingSave=false; lastSavedJson=json; setStatus(storeMode==='local'?'Salvo neste navegador':'Alterações não serão guardadas nesta visualização'); }
+}
+async function connectStore(){
+  const cache=localLoad();
+  S=sanitize(cache||defaultState(true));
+  render();
+  setStatus('Conectando…');
+  let db=null;
+  try{ db=window.claude&&window.claude.use?await window.claude.use('db'):null; }catch(e){ db=null; }
+  if(!db){ storeMode=cache!==undefined?'local':'none'; setStatus('Salvo neste navegador'); return; }
+  storeMode='db';
+  dbDoc=db.doc('escola/estado');
+  let answered=false;
+  const timer=setTimeout(()=>{ if(!answered) setStatus('Sem resposta do armazenamento. Suas mudanças ficam neste navegador.'); },10000);
+  dbDoc.onSnapshot(snap=>{
+    answered=true; clearTimeout(timer);
+    if(!snap.exists){ setStatus('Pronto. Nada salvo ainda.'); return; }
+    const d=snap.data(); if(!d||!d.json) return;
+    if(d.json===lastSavedJson||pendingSave) { setStatus('Salvo'); return; }
+    try{ S=sanitize(JSON.parse(d.json)); lastSavedJson=d.json; localSave(d.json); DIAG=null; if(!RUN) render(); setStatus('Salvo'); }catch(e){}
+  },err=>{ answered=true; clearTimeout(timer); setStatus('Não foi possível ler os dados salvos. Usando a cópia deste navegador.'); });
+}
+
+/* ---------- utilidades ---------- */
+const $=s=>document.querySelector(s);
+function esc(s){ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function toast(msg){ const t=$('#toast'); t.textContent=msg; t.hidden=false; clearTimeout(toast._t); toast._t=setTimeout(()=>{t.hidden=true;},2800); }
+const T_BY=id=>S.teachers.find(t=>t.id===id);
+const SUBJ=id=>S.subjects.find(s=>s.id===id);
+const CLS=id=>S.classes.find(c=>c.id===id);
+function levelName(L){ return S.levels[L]?S.levels[L].name:L; }
+function levelLong(L){ return L==='F'?'Ensino Fundamental':L==='M'?'Ensino Médio':levelName(L); }
+const TURNOS=['Manhã','Tarde','Noite'];
+const TURNO_INICIO={'Manhã':'07:30','Tarde':'13:00','Noite':'19:00'};
+function levelTurno(L){ return (S.levels[L]&&S.levels[L].turno)||'Manhã'; }
+function levelShort(L){ const n=levelName(L).replace(/\(.*?\)/g,'').trim(); return n.split(/\s+/).filter(Boolean).map(w=>w[0]).join('').toUpperCase().slice(0,3)||L; }
+function turnosUsados(){ return TURNOS.filter(t=>Object.keys(S.levels).some(L=>levelTurno(L)===t)); }
+function levelTitle(L){ return turnosUsados().length>1?`${levelLong(L)} · ${levelTurno(L)}`:levelLong(L); }
+const WORD_COLORS=['EE0000','538135','0070C0','00B0F0','A50043','8EAADB','7030A0','ED7D31','002060','385623','000000','FFC000','92D050','C00000','1F4E79','808080','767171','8496B0','404040','31050C'];
+function teacherColor(t){ if(t.color) return t.color.replace('#','').toUpperCase(); const i=S.teachers.indexOf(t); return WORD_COLORS[(i<0?0:i)%WORD_COLORS.length]; }
+function slotsPerWeek(L){ return S.levels[L].periods.length*S.days.length; }
+function teacherLoad(tid){
+  let n=0; Object.keys(S.assign).forEach(k=>{ if(S.assign[k]===tid){ const s=SUBJ(k.split('|')[1]); if(s) n+=s.weekly; } }); return n;
+}
+function firstName(n){ return String(n||'').split(' ')[0]; }
+const LOCK_SVG='<svg class="lock" viewBox="0 0 16 16" aria-label="fixada"><path fill="currentColor" d="M4 7V5a4 4 0 1 1 8 0v2h1v8H3V7h1zm2 0h4V5a2 2 0 1 0-4 0v2z"/></svg>';
+function getDiag(){ if(!DIAG) DIAG=diagnose(S); return DIAG; }
+function hasSchedule(){ return Object.keys(S.schedule).length>0; }
+
+/* ---------- render ---------- */
+function render(){
+  document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===TAB?'true':'false'));
+  const app=$('#app');
+  const sx=window.scrollX, sy=window.scrollY;
+  const fn={prof:renderProf,disc:renderDisc,hor:renderHor,aju:renderAju}[TAB];
+  app.innerHTML=fn();
+  window.scrollTo(sx,sy);
+}
+
+function subjOptions(selected){
+  return Object.keys(S.levels).map(L=>`<optgroup label="${esc(levelLong(L))}">${S.subjects.filter(s=>s.level===L).map(s=>`<option value="${s.id}" ${s.id===selected?'selected':''}>${esc(s.name)} (${s.weekly} aula${s.weekly>1?'s':''})</option>`).join('')}</optgroup>`).join('');
+}
+
+function renderProf(){
+  const q=SEARCH.trim().toLowerCase();
+  const list=S.teachers.filter(t=>!q||t.name.toLowerCase().includes(q));
+  const ex=S.teachers.filter(t=>t.example).length;
+  const total=S.teachers.reduce((a,t)=>a+teacherLoad(t.id),0);
+  const needed=S.classes.reduce((a,c)=>a+S.subjects.filter(s=>s.level===c.level).reduce((b,s)=>b+s.weekly,0),0);
+  const unassigned=needed-total;
+  return `
+  <section class="panel">
+    <div class="row between"><h2>Professores <small>${S.teachers.length} cadastrados · ${total} de ${needed} aulas atribuídas</small></h2>
+      ${unassigned>0?`<span class="pill warn">${unassigned} aulas sem professor</span>`:`<span class="pill ok">Todas as aulas têm professor</span>`}</div>
+    <div class="row">
+      <input type="text" id="newTeacher" class="grow" placeholder="Nome do professor. Para vários de uma vez, cole um nome por linha">
+      <button class="btn primary" data-act="addTeacher">Adicionar professor</button>
+    </div>
+    ${ex?`<div class="banner"><span><b>${ex} professores de exemplo</b> estão preenchidos só para demonstrar o programa. Troque os nomes ou remova-os e cadastre os seus.</span><button class="btn" data-act="removeExamples" data-confirm="1">Remover exemplos</button></div>`:''}
+    <div class="row"><input type="text" id="search" class="grow" placeholder="Buscar professor" value="${esc(SEARCH)}"></div>
+  </section>
+  ${list.length?`<div class="tcards">${list.map(teacherCard).join('')}</div>`:`<div class="empty-state">${S.teachers.length?'Nenhum professor encontrado na busca.':'Nenhum professor ainda. Digite um nome acima e clique em <b>Adicionar professor</b>.'}</div>`}`;
+}
+
+function teacherCard(t){
+  const load=teacherLoad(t.id);
+  const groups=[];
+  S.subjects.forEach(s=>{
+    const cls=S.classes.filter(c=>c.level===s.level&&S.assign[c.id+'|'+s.id]===t.id);
+    if(cls.length) groups.push({s,cls});
+  });
+  const fs=formState[t.id]||(formState[t.id]={subj:'',classes:[]});
+  const fsub=SUBJ(fs.subj);
+  const levelsTaught=[...new Set(groups.map(g=>g.s.level))];
+  const blocked=t.unav.length;
+  return `<article class="tcard" data-tid="${t.id}">
+    <header>
+      <input type="text" class="tname" id="tn-${t.id}" data-act="renameTeacher" data-tid="${t.id}" value="${esc(t.name)}" aria-label="Nome do professor">
+      ${t.example?'<span class="tag ex">exemplo</span>':''}
+      <input type="color" id="tc-${t.id}" class="tcolor" data-act="tcolor" data-tid="${t.id}" value="#${teacherColor(t)}" title="Cor deste professor no Word">
+      <span class="pill ${load?'info':'warn'} mono">${load} aula${load===1?'':'s'}/sem</span>
+      <button class="x" data-act="delTeacher" data-tid="${t.id}" data-confirm="1" title="Excluir professor">Excluir</button>
+    </header>
+    <div class="assigns">
+      ${groups.length?groups.map(g=>`<div class="arow">
+        <span class="subj" style="--h:${g.s.hue}" title="${esc(g.s.name)}">${esc(g.s.name)}</span>
+        <div class="chips"><span class="tag" title="${esc(levelTitle(g.s.level))}">${esc(levelShort(g.s.level))}</span>${g.cls.map(c=>`<button class="chip" data-act="unassign" data-key="${c.id}|${g.s.id}" title="Remover ${esc(c.name)}">${esc(c.name)} <span class="rm">×</span></button>`).join('')}</div>
+        <span class="muted small mono">${g.cls.length*g.s.weekly} aulas</span></div>`).join(''):'<span class="muted small">Ainda sem disciplinas. Escolha abaixo a disciplina e as turmas.</span>'}
+    </div>
+    <div class="assignForm">
+      <select id="as-${t.id}" data-act="pickSubj" data-tid="${t.id}" aria-label="Disciplina"><option value="">Adicionar disciplina…</option>${subjOptions(fs.subj)}</select>
+      ${fsub?`<div class="chips">${S.classes.filter(c=>c.level===fsub.level).map(c=>{
+        const cur=S.assign[c.id+'|'+fsub.id]; const other=cur&&cur!==t.id?T_BY(cur):null; const mine=cur===t.id;
+        const on=fs.classes.includes(c.id);
+        return `<button class="chip ${on?'on':''} ${other?'taken':''}" data-act="pickClass" data-tid="${t.id}" data-cid="${c.id}" ${mine?'disabled title="Já é deste professor"':other?`title="Hoje com ${esc(other.name)}. Será substituído."`:''}>${esc(c.name)}${mine?' ✓':''}</button>`;}).join('')}
+        <button class="chip" data-act="pickAll" data-tid="${t.id}">Todas</button></div>
+        <button class="btn primary" data-act="assign" data-tid="${t.id}" ${fs.classes.length?'':'disabled'}>Atribuir ${fs.classes.length?`(${fs.classes.length*fsub.weekly} aulas)`:''}</button>`:''}
+    </div>
+    <details data-avail="${t.id}" ${openAvail.has(t.id)?'open':''}>
+      <summary>Horários que pode lecionar · ${blocked?`<span style="color:var(--bad)">${blocked} horário${blocked>1?'s':''} bloqueado${blocked>1?'s':''}</span>`:'disponível em todos'}</summary>
+      ${availGrid(t,levelsTaught.length?levelsTaught:Object.keys(S.levels))}
+    </details>
+  </article>`;
+}
+
+function availGrid(t,levels){
+  const un=new Set(t.unav);
+  return `<div class="legend"><span><i style="background:var(--ok-soft)"></i>Pode lecionar</span><span><i class="av no" style="width:16px;height:12px"></i>Não pode</span><span>Clique no dia para bloquear o dia todo.</span></div>
+  <div class="avail">${levels.map(L=>{const lv=S.levels[L]; return `<table><caption class="small muted" style="text-align:left;font-weight:700">${esc(levelTitle(L))}</caption>
+    <thead><tr><th></th>${S.days.map((d,di)=>`<th><button data-act="toggleDay" data-tid="${t.id}" data-day="${di}">${DAYS_S[di]||d.slice(0,3)}</button></th>`).join('')}</tr></thead>
+    <tbody>${lv.periods.map((p,pi)=>`<tr><td class="t">${p[0]}</td>${S.days.map((d,di)=>{const k=di+'|'+L+'|'+pi; const no=un.has(k); return `<td><button class="av ${no?'no':''}" data-act="toggleAv" data-tid="${t.id}" data-k="${k}" aria-label="${esc(d)} ${p[0]} ${no?'indisponível':'disponível'}" aria-pressed="${no}"></button></td>`;}).join('')}</tr>`).join('')}</tbody></table>`;}).join('')}</div>`;
+}
+
+function renderDisc(){
+  return Object.keys(S.levels).map(L=>{
+    const lv=S.levels[L]; const cls=S.classes.filter(c=>c.level===L); const subs=S.subjects.filter(s=>s.level===L);
+    const per=slotsPerWeek(L); const sum=subs.reduce((a,s)=>a+s.weekly,0);
+    const tOpts=sel=>`<option value="">— sem professor —</option>`+S.teachers.map(t=>`<option value="${t.id}" ${t.id===sel?'selected':''}>${esc(t.name)}</option>`).join('');
+    return `<section class="panel">
+      <div class="row between"><h2>${esc(levelLong(L))} <span class="pill info">${esc(levelTurno(L))}</span> <small>${lv.periods.length} aulas por dia · ${per} por semana</small></h2>
+        <span class="pill ${sum===per?'ok':sum>per?'bad':'warn'} mono">${sum} / ${per} aulas na matriz</span></div>
+      <div class="row"><h3>Turmas</h3>
+        ${cls.map(c=>`<span class="cls-chip">${esc(c.name)}<button class="x" data-act="delClass" data-cid="${c.id}" data-confirm="1" title="Remover turma ${esc(c.name)}">×</button></span>`).join('')}
+        <input type="text" id="nc-${L}" placeholder="Nova turma" style="width:110px"><button class="btn" data-act="addClass" data-level="${L}">Adicionar turma</button>
+      </div>
+      <p class="muted small" style="margin:0">Escolha o professor de cada disciplina em cada turma. A mesma disciplina pode ter professores diferentes por turma. Use a coluna da direita para aplicar um professor em todas as turmas de uma vez.</p>
+      <div class="tablewrap"><table class="matrix">
+        <thead><tr><th>Disciplina</th><th>Aulas/sem</th>${cls.map(c=>`<th class="cls">${esc(c.name)}</th>`).join('')}<th>Todas as turmas</th><th></th></tr></thead>
+        <tbody>${subs.map(s=>`<tr>
+          <td class="nm"><span class="dot subj" style="--h:${s.hue}"></span><input type="text" id="sn-${s.id}" data-act="renameSubj" data-sid="${s.id}" value="${esc(s.name)}" aria-label="Nome da disciplina"></td>
+          <td><input type="number" id="sw-${s.id}" min="0" max="12" data-act="weeklySubj" data-sid="${s.id}" value="${s.weekly}" aria-label="Aulas por semana"></td>
+          ${cls.map(c=>{const tid=S.assign[c.id+'|'+s.id]||''; return `<td><select id="m-${c.id}-${s.id}" class="${tid?'':'none'}" data-act="setAssign" data-key="${c.id}|${s.id}" aria-label="${esc(s.name)} ${esc(c.name)}">${tOpts(tid)}</select></td>`;}).join('')}
+          <td><select id="all-${s.id}" data-act="setAll" data-sid="${s.id}" aria-label="Aplicar professor em todas as turmas"><option value="">Aplicar em todas…</option>${S.teachers.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('')}<option value="__none">Limpar todas</option></select></td>
+          <td><button class="x" data-act="delSubj" data-sid="${s.id}" data-confirm="1" title="Excluir disciplina">Excluir</button></td>
+        </tr>`).join('')}</tbody>
+        <tfoot><tr><td class="nm">Total</td><td class="mono">${sum}</td>${cls.map(c=>{
+          const a=subs.filter(s=>S.assign[c.id+'|'+s.id]).reduce((x,s)=>x+s.weekly,0);
+          return `<td class="mono small">${a===sum?`<span class="pill ok">${a}/${sum} com prof.</span>`:`<span class="pill warn">${a}/${sum} com prof.</span>`}</td>`;}).join('')}<td></td><td></td></tr></tfoot>
+      </table></div>
+      <div class="row">
+        <input type="text" id="ns-${L}" class="grow" placeholder="Nova disciplina do ${esc(levelName(L))}">
+        <label class="small muted" for="nw-${L}">Aulas/sem</label><input type="number" id="nw-${L}" min="1" max="12" value="2">
+        <button class="btn" data-act="addSubj" data-level="${L}">Adicionar disciplina</button>
+      </div>
+      ${sum!==per?`<p class="small" style="margin:0;color:var(--${sum>per?'bad':'warn'})">${sum>per?`A matriz tem ${sum-per} aula(s) a mais do que os ${per} horários da semana. Reduza alguma disciplina para gerar o horário.`:`Faltam ${per-sum} aula(s) para completar a semana. Esses horários ficarão vagos.`}</p>`:''}
+    </section>`;
+  }).join('');
+}
+
+function issueList(d){
+  const groups={};
+  d.issues.forEach(x=>{(groups[x.kind]=groups[x.kind]||[]).push(x);});
+  return Object.keys(groups).map(k=>`<h3>${esc(k)} · ${groups[k].length}</h3><ul>${groups[k].slice(0,60).map(x=>`<li class="${x.lvl}">${esc(x.msg)}</li>`).join('')}${groups[k].length>60?`<li>… e mais ${groups[k].length-60}</li>`:''}</ul>`).join('');
+}
+
+function renderHor(){
+  const d=getDiag(); const has=hasSchedule();
+  const o=S.options;
+  let statusPill='';
+  if(!has) statusPill='<span class="pill info">Nenhum horário gerado ainda</span>';
+  else if(d.hard===0) statusPill=`<span class="pill ok">Sem conflitos${d.soft?` · ${d.soft} observação(ões)`:''}</span>`;
+  else statusPill=`<span class="pill bad">${d.hard} pendência(s) a resolver</span>`;
+  const locked=Object.values(S.schedule).reduce((a,sc)=>a+sc.k.filter(Boolean).length,0);
+  const gen=`<section class="panel">
+    <div class="gen">
+      <div style="display:flex;flex-direction:column;gap:10px;min-width:0">
+        <div class="row"><h2>Gerar horário</h2>${statusPill}</div>
+        <p class="muted" style="margin:0">O programa distribui as aulas respeitando a disponibilidade de cada professor, evita que um professor esteja em duas turmas ao mesmo tempo (inclusive entre Fundamental e Médio, cujos horários se cruzam) e tenta formar ${o.mode==='max'?'o máximo de aulas duplas (4 aulas viram 2+2, 3 aulas viram 2+1)':'pelo menos uma aula dupla'} nas disciplinas com 2 aulas ou mais. Quando a dupla atrapalharia, ela deixa a aula sozinha. Se ainda restar conflito, o programa continua procurando sozinho por mais tempo.</p>
+        ${d.errors.length?`<ul class="issues">${d.errors.map(e=>`<li class="hard">${esc(e)}</li>`).join('')}</ul>`:''}
+        ${d.warnings.length?`<details><summary>${d.warnings.length} aviso(s) sobre os dados</summary><ul class="issues">${d.warnings.map(e=>`<li class="soft">${esc(e)}</li>`).join('')}</ul></details>`:''}
+        <div id="runbox" ${RUN?'':'hidden'}><div class="progress"><div id="progbar"></div></div><p class="small muted" id="progtxt" style="margin:6px 0 0">Calculando…</p></div>
+      </div>
+      <div class="row" style="justify-content:flex-end">
+        <label class="small muted" for="intensity">Busca</label>
+        <select id="intensity" data-act="intensity"><option value="rapida" ${o.intensity==='rapida'?'selected':''}>Rápida</option><option value="normal" ${o.intensity==='normal'?'selected':''}>Normal</option><option value="intensa" ${o.intensity==='intensa'?'selected':''}>Intensa</option></select>
+        ${RUN?`<button class="btn" data-act="cancel">Parar</button>`:`<button class="btn primary big" data-act="generate" ${d.errors.length?'disabled':''}>${has?'Gerar novamente':'Gerar horário'}</button>`}
+      </div>
+    </div>
+    ${has&&d.hard?`<p class="small" style="margin:0">Se as pendências continuarem depois de gerar de novo com a busca <b>Intensa</b>, não existe horário que atenda a todas as restrições ao mesmo tempo. Costuma resolver: liberar mais horários do professor citado ou dividir as turmas dele com outro professor.</p>`:''}
+    ${has&&d.issues.length?`<details ${d.hard?'open':''}><summary>Ver ${d.issues.length} pendência(s) e observação(ões)</summary><div class="issues">${issueList(d)}</div></details>`:''}
+    ${has&&!RUN?`<div class="row"><b>Horário pronto para baixar:</b>${wordTurnoSelect()}<button class="btn primary" data-act="exportDocx">Baixar Word (.docx)</button><button class="btn" data-act="exportXlsx">Baixar Excel (.xlsx)</button></div>`:''}
+    ${has?`<p class="small muted" style="margin:0">Ajuste manual: clique em uma aula e depois em outra da mesma turma para trocá-las. Aulas fixadas (${locked}) ficam no lugar quando você gerar novamente.${locked?' <button class="btn ghost small" data-act="unlockAll">Soltar todas</button>':''}</p>`:''}
+  </section>`;
+  if(!has) return gen+`<div class="empty-state">Cadastre professores, confira as disciplinas e clique em <b>Gerar horário</b>.</div>`;
+  const viewBar=`<div class="row between">
+    <div class="seg" role="group" aria-label="Visualização">
+      <button data-act="view" data-v="turma" aria-pressed="${VIEW==='turma'}">Por turma</button>
+      <button data-act="view" data-v="prof" aria-pressed="${VIEW==='prof'}">Por professor</button>
+      <button data-act="view" data-v="geral" aria-pressed="${VIEW==='geral'}">Quadro geral</button>
+    </div>
+    <div class="row">
+      ${VIEW==='turma'?`<select id="vsel" data-act="vsel"><option value="all">Todas as turmas</option>${S.classes.map(c=>`<option value="${c.id}" ${VIEWSEL===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select>`:''}
+      ${VIEW==='prof'?`<select id="vsel" data-act="vsel"><option value="all">Todos os professores</option>${S.teachers.map(t=>`<option value="${t.id}" ${VIEWSEL===t.id?'selected':''}>${esc(t.name)}</option>`).join('')}</select>`:''}
+
+    </div></div>`;
+  let body='';
+  if(VIEW==='turma') body=`<div class="grids">${S.classes.filter(c=>VIEWSEL==='all'||VIEWSEL===c.id||!CLS(VIEWSEL)).map(c=>classGrid(c,d)).join('')}</div>`;
+  if(VIEW==='prof') body=`<div class="grids">${S.teachers.filter(t=>VIEWSEL==='all'||VIEWSEL===t.id||!T_BY(VIEWSEL)).map(t=>teacherGrid(t)).join('')}</div>`;
+  if(VIEW==='geral') body=Object.keys(S.levels).map(L=>generalGrid(L,d)).join('');
+  let selbar='';
+  if(SEL){ const c=CLS(SEL.cid); const sc=S.schedule[SEL.cid]; if(c&&sc){ const P=S.levels[c.level].periods.length; const dd=Math.floor(SEL.pos/P), pp=SEL.pos%P; const s=SUBJ(sc.c[SEL.pos]);
+    selbar=`<div class="selbar"><span><b>${esc(c.name)} · ${esc(S.days[dd])} ${pp+1}ª aula:</b> ${s?esc(s.name):'vago'}. Clique em outra aula da ${esc(c.name)} para trocar.</span>
+    <button class="btn" data-act="toggleLock">${sc.k[SEL.pos]?'Soltar':'Fixar no lugar'}</button><button class="btn" data-act="clearSel">Cancelar</button></div>`; } }
+  return gen+`<section class="panel">${viewBar}${body}</section>`+selbar;
+}
+
+function cellHtml(cid,pos,sid,flag,locked,clickable){
+  const s=SUBJ(sid);
+  const tid=s?S.assign[cid+'|'+sid]:null; const t=tid?T_BY(tid):null;
+  const sel=SEL&&SEL.cid===cid&&SEL.pos===pos;
+  const cls=['cell',s?'subj':'empty',flag?flag.lvl:'',sel?'sel':''].join(' ');
+  const title=[s?s.name:'Horário vago',t?t.name:(s?'sem professor':''),...(flag?flag.msg:[])].filter(Boolean).join('\n');
+  return `<button class="${cls}" ${s?`style="--h:${s.hue}"`:''} ${clickable?`data-act="cell" data-cid="${cid}" data-pos="${pos}"`:''} title="${esc(title)}"><b>${s?esc(s.name):'vago'}</b>${s?`<em>${t?esc(t.name):'sem professor'}</em>`:''}${locked?LOCK_SVG:''}</button>`;
+}
+
+function classGrid(c,d){
+  const lv=S.levels[c.level]; const P=lv.periods.length; const sc=S.schedule[c.id];
+  if(!sc) return `<div class="gcard"><h4>${esc(c.name)}</h4><div class="empty-state">Turma ainda sem horário. Gere novamente.</div></div>`;
+  const fl=(d.flags[c.id])||[];
+  let rows='';
+  lv.periods.forEach((p,pi)=>{
+    if(pi===lv.breakAfter&&pi>0) rows+=`<tr class="brk"><th></th><td colspan="${S.days.length}">Intervalo ${lv.periods[pi-1][1]}–${p[0]}</td></tr>`;
+    rows+=`<tr><th class="time"><b>${pi+1}ª aula</b>${p[0]}–${p[1]}</th>${S.days.map((_,di)=>{const pos=di*P+pi; return `<td>${cellHtml(c.id,pos,sc.c[pos],fl[pos],sc.k[pos],true)}</td>`;}).join('')}</tr>`;
+  });
+  return `<div class="gcard"><h4>${esc(c.name)} <span>${esc(levelLong(c.level))}</span></h4><div class="gscroll"><table class="tt"><thead><tr><th class="time"></th>${S.days.map(x=>`<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div></div>`;
+}
+
+function intervalsAll(){
+  const map=new Map();
+  Object.keys(S.levels).forEach(L=>S.levels[L].periods.forEach((p,i)=>{ const k=p[0]+'-'+p[1]; if(!map.has(k)) map.set(k,{s:p[0],e:p[1],tags:new Set()}); map.get(k).tags.add(levelShort(L)); }));
+  return [...map.entries()].sort((a,b)=>toMin(a[1].s)-toMin(b[1].s)||toMin(a[1].e)-toMin(b[1].e));
+}
+function teacherEntries(tid){
+  const out=[]; // {d,key,c,s,pos}
+  S.classes.forEach(c=>{ const sc=S.schedule[c.id]; if(!sc) return; const lv=S.levels[c.level]; const P=lv.periods.length;
+    sc.c.forEach((sid,pos)=>{ if(sid&&S.assign[c.id+'|'+sid]===tid){ const di=Math.floor(pos/P), pi=pos%P; const p=lv.periods[pi]; out.push({d:di,key:p[0]+'-'+p[1],c,s:SUBJ(sid),pos}); } }); });
+  return out;
+}
+function teacherGrid(t){
+  const ents=teacherEntries(t.id); const ivs=intervalsAll(); const un=new Set(t.unav);
+  const rows=ivs.map(([k,iv])=>`<tr><th class="time"><b>${[...iv.tags].join(' · ')}</b>${iv.s}–${iv.e}</th>${S.days.map((_,di)=>{
+    const here=ents.filter(e=>e.d===di&&e.key===k);
+    if(!here.length){ const blocked=Object.keys(S.levels).some(L=>{const pi=S.levels[L].periods.findIndex(p=>p[0]+'-'+p[1]===k); return pi>=0&&un.has(di+'|'+L+'|'+pi);}); return `<td><div class="cell empty tcell" ${blocked?'style="background-image:repeating-linear-gradient(135deg,transparent 0 5px,var(--bad-soft) 5px 7px)" title="Indisponível"':''}></div></td>`; }
+    return `<td><div class="cell subj tcell ${here.length>1?'hard':''}" style="--h:${here[0].s.hue}" title="${esc(here.map(e=>e.s.name+' · '+e.c.name).join('\n'))}">${here.map(e=>`<b>${esc(e.c.name)}</b><em>${esc(e.s.name)}</em>`).join('')}</div></td>`;
+  }).join('')}</tr>`).join('');
+  return `<div class="gcard"><h4>${esc(t.name)} <span>${ents.length} aulas na semana</span></h4><div class="gscroll"><table class="tt"><thead><tr><th class="time"></th>${S.days.map(x=>`<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div></div>`;
+}
+function generalGrid(L,d){
+  const lv=S.levels[L]; const P=lv.periods.length; const cls=S.classes.filter(c=>c.level===L);
+  if(!cls.length) return '';
+  let rows='';
+  S.days.forEach((day,di)=>{
+    lv.periods.forEach((p,pi)=>{
+      rows+=`<tr>${pi===0?`<th class="day" rowspan="${P}">${esc(day)}</th>`:''}<th class="mono">${p[0]}</th>${cls.map(c=>{const sc=S.schedule[c.id]; if(!sc) return '<td></td>'; const pos=di*P+pi; return `<td>${cellHtml(c.id,pos,sc.c[pos],(d.flags[c.id]||[])[pos],sc.k[pos],true)}</td>`;}).join('')}</tr>`;
+    });
+    rows+=`<tr><td colspan="${cls.length+2}" style="height:8px"></td></tr>`;
+  });
+  return `<h3 style="margin-top:6px">${esc(levelLong(L))}</h3><div class="gscroll"><table class="big"><thead><tr><th></th><th></th>${cls.map(c=>`<th>${esc(c.name)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+function renderAju(){
+  const o=S.options;
+  const lvKeys=Object.keys(S.levels);
+  const segs=`<section class="panel"><h2>Segmentos e turnos</h2>
+    <p class="muted" style="margin:0">Cada segmento tem os próprios horários, turmas e disciplinas. Para ter aulas à tarde, adicione um segmento no turno da tarde, por exemplo "Fundamental Tarde" com as turmas 6C, 7C… O programa monta manhã e tarde juntos, sem colocar o mesmo professor em dois lugares, e o Word sai com um quadro para cada turno.</p>
+    <div class="periods">${lvKeys.map(L=>{const lv=S.levels[L]; const nc=S.classes.filter(c=>c.level===L).length; return `<div class="row">
+      <input type="text" id="lvn-${L}" data-act="lvName" data-level="${L}" value="${esc(lv.name)}" aria-label="Nome do segmento" style="width:220px">
+      <select id="lvt-${L}" data-act="lvTurno" data-level="${L}" aria-label="Turno">${TURNOS.map(t=>`<option ${t===levelTurno(L)?'selected':''}>${t}</option>`).join('')}</select>
+      <span class="muted small">${nc} turma${nc===1?'':'s'} · ${lv.periods.length} aulas/dia</span>
+      ${lvKeys.length>1?`<button class="x" data-act="delLevel" data-level="${L}" data-confirm="1" title="Excluir segmento">Excluir</button>`:''}
+    </div>`;}).join('')}</div>
+    <div class="row" style="padding-top:10px;border-top:1px dashed var(--line)">
+      <input type="text" id="newLvName" placeholder="Nome do novo segmento (ex.: Fundamental Tarde)" class="grow">
+      <select id="newLvTurno" aria-label="Turno do novo segmento">${TURNOS.map(t=>`<option ${t==='Tarde'?'selected':''}>${t}</option>`).join('')}</select>
+      <label class="small muted" for="newLvCopy">Copiar disciplinas e horários de</label>
+      <select id="newLvCopy">${lvKeys.map(L=>`<option value="${L}">${esc(levelTitle(L))}</option>`).join('')}<option value="">Nada (começar vazio)</option></select>
+      <button class="btn primary" data-act="addLevel">Adicionar segmento</button>
+    </div>
+  </section>`;
+  const word=`<section class="panel"><h2>Documento do Word</h2>
+    <p class="muted" style="margin:0">O Word sai no formato do seu modelo: um quadro por turno, uma linha por turma, as aulas do dia em ordem com "Disciplina – Professor" na cor de cada professor (a cor se escolhe no cartão do professor).</p>
+    <div class="row"><label class="small muted" for="docTitle">Título</label><input type="text" id="docTitle" data-act="docOpt" data-k="docTitle" value="${esc(o.docTitle)}" class="grow">
+      <label class="small muted" for="docYear">Ano</label><input type="text" id="docYear" data-act="docOpt" data-k="docYear" value="${esc(o.docYear)}" style="width:80px"></div>
+    <div class="row"><span class="small muted">Modelo: ${S.docTemplate?'arquivo escolhido por você':window.MODELO_WORD_B64?'modelo da escola (padrão)':'padrão simples'}</span>
+      <button class="btn" data-act="pickTemplate">Usar outro modelo (.docx)</button>${S.docTemplate?'<button class="btn ghost" data-act="resetTemplate">Voltar ao modelo padrão</button>':''}</div>
+  </section>`;
+  return segs+`<section class="panel"><h2>Horários do sinal</h2>
+    <p class="muted" style="margin:0">Ajuste o início e o fim de cada aula. O programa usa esses horários para saber quando aulas do Fundamental e do Médio acontecem ao mesmo tempo. Mudar a quantidade de aulas por dia apaga o horário gerado daquele segmento.</p>
+    <div class="cols2">${Object.keys(S.levels).map(L=>{const lv=S.levels[L]; return `<div class="periods"><h3>${esc(levelTitle(L))}</h3>
+      ${lv.periods.map((p,i)=>`${i===lv.breakAfter&&i>0?`<div class="brkline">Intervalo ${lv.periods[i-1][1]}–${p[0]}</div>`:''}<div class="row"><span class="num">${i+1}ª aula</span><input type="time" id="pt-${L}-${i}-0" data-act="ptime" data-level="${L}" data-i="${i}" data-j="0" value="${p[0]}"><span class="muted">até</span><input type="time" id="pt-${L}-${i}-1" data-act="ptime" data-level="${L}" data-i="${i}" data-j="1" value="${p[1]}"><button class="x" data-act="delPeriod" data-level="${L}" data-i="${i}" data-confirm="1" title="Remover aula">×</button></div>`).join('')}
+      <div class="row"><button class="btn" data-act="addPeriod" data-level="${L}">Adicionar aula</button>
+      <label class="small muted" for="brk-${L}">Intervalo depois da</label><select id="brk-${L}" data-act="brk" data-level="${L}">${lv.periods.map((_,i)=>i>0?`<option value="${i}" ${lv.breakAfter===i?'selected':''}>${i}ª aula</option>`:'').join('')}<option value="0" ${!lv.breakAfter?'selected':''}>sem intervalo</option></select></div>
+    </div>`;}).join('')}</div>
+  </section>
+  <section class="panel"><h2>Regras da distribuição</h2>
+    <div class="cols2">
+      <label class="opt"><input type="radio" name="mode" id="mode-max" data-act="mode" value="max" ${o.mode==='max'?'checked':''}><span><b>Agrupar em aulas duplas sempre que possível</b><span class="muted small">4 aulas viram 2+2, 3 viram 2+1, 2 viram uma dupla. Quando não couber, a aula fica sozinha.</span></span></label>
+      <label class="opt"><input type="radio" name="mode" id="mode-one" data-act="mode" value="one" ${o.mode==='one'?'checked':''}><span><b>Pelo menos uma aula dupla</b><span class="muted small">Tenta deixar duas aulas juntas e o resto livre. Quando não couber, a aula fica sozinha.</span></span></label>
+      <label class="opt"><input type="checkbox" id="avoidBreak" data-act="opt" data-k="avoidBreak" ${o.avoidBreak?'checked':''}><span><b>Evitar dupla atravessando o intervalo</b><span class="muted small">Prefere duplas antes ou depois do intervalo. Quando não houver saída, ainda permite.</span></span></label>
+      <label class="opt"><input type="checkbox" id="avoidGaps" data-act="opt" data-k="avoidGaps" ${o.avoidGaps?'checked':''}><span><b>Reduzir janelas dos professores</b><span class="muted small">Tenta deixar as aulas de cada professor seguidas no dia.</span></span></label>
+      <label class="opt"><span><b>Máximo de aulas da mesma disciplina por dia</b><span class="row" style="margin-top:6px"><input type="number" id="maxPD" min="1" max="6" data-act="maxPD" value="${o.maxPD}"></span></span></label>
+    </div>
+  </section>
+  ${word}
+  <section class="panel"><h2>Cópia de segurança</h2>
+    <p class="muted" style="margin:0">Os dados são salvos automaticamente. Você também pode baixar uma cópia em arquivo e carregá-la depois.</p>
+    <div class="row">
+      <button class="btn" data-act="exportJson">Baixar cópia (.json)</button>
+      <button class="btn" data-act="importJson">Carregar cópia</button>
+      <button class="btn danger" data-act="resetBlank" data-confirm="1">Recomeçar sem professores</button>
+      <button class="btn danger" data-act="resetExample" data-confirm="1">Restaurar exemplo</button>
+    </div>
+  </section>`;
+}
+
+/* ---------- ações ---------- */
+function addTeachers(text){
+  const names=String(text).split(/[\n;]+/).map(s=>s.trim()).filter(Boolean);
+  names.forEach(n=>S.teachers.push({id:uid(),name:n,unav:[]}));
+  if(names.length){ toast(names.length>1?`${names.length} professores adicionados`:`${names[0]} adicionado(a)`); changed(); }
+}
+function clearScheduleLevel(L){ S.classes.filter(c=>c.level===L).forEach(c=>delete S.schedule[c.id]); }
+
+function startGenerate(){
+  if(RUN) return;
+  SEL=null;
+  const sv=createSolver(S);
+  if(sv.m.errors.length){ toast('Corrija os avisos em vermelho antes de gerar.'); return; }
+  RUN={sv,cancel:false,t0:Date.now()};
+  render();
+  const tick=()=>{
+    if(!RUN) return;
+    if(RUN.cancel){ finish(); return; }
+    const r=sv.step(20000);
+    const bar=$('#progbar'), txt=$('#progtxt');
+    if(bar) bar.style.width=Math.round(r.progress*100)+'%';
+    if(txt){
+      const secs=Math.round(r.elapsed/1000);
+      if(!r.extra) txt.textContent=`Tentativa ${r.attempt} de ${r.attempts} · ${Math.round(r.progress*100)}%`;
+      else if(r.hard>0) txt.textContent=`Ainda há ${r.hard} conflito(s). Procurando outras combinações… (${secs}s)`;
+      else txt.textContent=`Sem conflitos. Juntando mais aulas duplas… (${secs}s)`;
+    }
+    if(r.done) finish(); else setTimeout(tick,0);
+  };
+  const finish=()=>{
+    const res=sv.result(); S.schedule=res; S.generatedAt=Date.now();
+    const secs=((Date.now()-RUN.t0)/1000).toFixed(1); RUN=null;
+    DIAG=null; const d=getDiag();
+    toast(d.hard?`Horário gerado em ${secs}s com ${d.hard} pendência(s). Veja a lista.`:`Horário gerado em ${secs}s sem conflitos. Já pode baixar o Word.`);
+    changed();
+  };
+  setTimeout(tick,30);
+}
+
+function cellClick(cid,pos){
+  if(!SEL||SEL.cid!==cid){ SEL={cid,pos}; render(); return; }
+  if(SEL.pos===pos){ SEL=null; render(); return; }
+  const sc=S.schedule[cid];
+  if(sc.k[SEL.pos]||sc.k[pos]){ toast('Uma das aulas está fixada. Solte-a antes de trocar.'); return; }
+  const a=SEL.pos; [sc.c[a],sc.c[pos]]=[sc.c[pos],sc.c[a]];
+  SEL=null; changed();
+}
+
+async function offerDownload(filename,data){
+  let dl=null;
+  try{ dl=window.claude&&window.claude.use?await window.claude.use('downloads'):null; }catch(e){}
+  if(!dl){ toast('O download não está disponível nesta visualização.'); return; }
+  try{ await dl.save({filename,data}); toast('Arquivo salvo'); }
+  catch(e){ if(e&&e.code==='declined') return; toast(e&&e.code==='rate_limited'?'Aguarde um instante e tente de novo.':'Não foi possível baixar o arquivo aqui.'); }
+}
+function exportXlsx(){
+  if(!window.XLSX){ toast('A biblioteca do Excel não carregou. Recarregue a página.'); return; }
+  const wb=XLSX.utils.book_new();
+  const cellTxt=(cid,sid)=>{ const s=SUBJ(sid); if(!s) return ''; const t=T_BY(S.assign[cid+'|'+sid]); return s.name+(t?' — '+t.name:''); };
+  // turmas
+  const a1=[];
+  S.classes.forEach(c=>{ const sc=S.schedule[c.id]; if(!sc) return; const lv=S.levels[c.level]; const P=lv.periods.length;
+    a1.push([`Turma ${c.name} — ${levelLong(c.level)}`]); a1.push(['Horário',...S.days]);
+    lv.periods.forEach((p,pi)=>{ if(pi===lv.breakAfter&&pi>0) a1.push([`${lv.periods[pi-1][1]}–${p[0]}`,'INTERVALO']); a1.push([`${p[0]}–${p[1]}`,...S.days.map((_,di)=>cellTxt(c.id,sc.c[di*P+pi]))]); });
+    a1.push([]); });
+  const ws1=XLSX.utils.aoa_to_sheet(a1); ws1['!cols']=[{wch:13},...S.days.map(()=>({wch:30}))]; XLSX.utils.book_append_sheet(wb,ws1,'Por turma');
+  // professores
+  const a2=[]; const ivs=intervalsAll();
+  S.teachers.forEach(t=>{ const ents=teacherEntries(t.id); a2.push([`${t.name} — ${ents.length} aulas`]); a2.push(['Horário',...S.days]);
+    ivs.forEach(([k,iv])=>{ a2.push([`${iv.s}–${iv.e} (${[...iv.tags].join('/')})`,...S.days.map((_,di)=>ents.filter(e=>e.d===di&&e.key===k).map(e=>`${e.c.name} · ${e.s.name}`).join(' | '))]); });
+    a2.push([]); });
+  const ws2=XLSX.utils.aoa_to_sheet(a2); ws2['!cols']=[{wch:20},...S.days.map(()=>({wch:26}))]; XLSX.utils.book_append_sheet(wb,ws2,'Por professor');
+  // quadros gerais
+  Object.keys(S.levels).forEach(L=>{ const lv=S.levels[L]; const P=lv.periods.length; const cls=S.classes.filter(c=>c.level===L); if(!cls.length) return;
+    const a=[[`Quadro geral — ${levelLong(L)}`],['Dia','Horário',...cls.map(c=>c.name)]];
+    S.days.forEach((day,di)=>{ lv.periods.forEach((p,pi)=>{ a.push([pi===0?day:'',`${p[0]}–${p[1]}`,...cls.map(c=>{const sc=S.schedule[c.id]; return sc?cellTxt(c.id,sc.c[di*P+pi]):'';})]); }); a.push([]); });
+    const ws=XLSX.utils.aoa_to_sheet(a); ws['!cols']=[{wch:10},{wch:13},...cls.map(()=>({wch:28}))]; XLSX.utils.book_append_sheet(wb,ws,('Quadro '+levelName(L)).slice(0,31)); });
+  // carga
+  const a3=[['Professor','Disciplina','Segmento','Turmas','Aulas/semana']];
+  S.teachers.forEach(t=>{ S.subjects.forEach(s=>{ const cls=S.classes.filter(c=>c.level===s.level&&S.assign[c.id+'|'+s.id]===t.id); if(cls.length) a3.push([t.name,s.name,levelName(s.level),cls.map(c=>c.name).join(', '),cls.length*s.weekly]); }); });
+  const ws3=XLSX.utils.aoa_to_sheet(a3); ws3['!cols']=[{wch:24},{wch:22},{wch:12},{wch:30},{wch:12}]; XLSX.utils.book_append_sheet(wb,ws3,'Atribuições');
+  const buf=XLSX.write(wb,{type:'array',bookType:'xlsx'});
+  offerDownload('horario-escolar.xlsx',new Uint8Array(buf));
+}
+
+/* ---------- segmentos e turnos ---------- */
+function shiftTime(t,delta){ const v=Math.max(0,Math.min(23*60+59,toMin(t)+delta)); return String(Math.floor(v/60)).padStart(2,'0')+':'+String(v%60).padStart(2,'0'); }
+function addLevel(){
+  const name=$('#newLvName').value.trim(); const turno=$('#newLvTurno').value; const from=$('#newLvCopy').value;
+  if(!name){ $('#newLvName').focus(); toast('Dê um nome ao segmento.'); return; }
+  const L='L'+uid();
+  const src=S.levels[from];
+  let periods, breakAfter;
+  if(src){
+    const delta=src.turno===turno?0:toMin(TURNO_INICIO[turno])-toMin(src.periods[0][0]);
+    periods=src.periods.map(p=>[shiftTime(p[0],delta),shiftTime(p[1],delta)]); breakAfter=src.breakAfter;
+    S.subjects.filter(x=>x.level===from).forEach(x=>S.subjects.push({id:uid(),name:x.name,level:L,weekly:x.weekly,hue:x.hue}));
+  } else {
+    let t=toMin(TURNO_INICIO[turno]); periods=[]; for(let i=0;i<5;i++){ periods.push([shiftTime('00:00',t),shiftTime('00:00',t+50)]); t+=50; if(i===2) t+=20; } breakAfter=3;
+  }
+  S.levels[L]={name,turno,breakAfter,periods};
+  toast(`Segmento ${name} criado. Agora adicione as turmas dele em "Disciplinas e turmas".`);
+  changed();
+}
+
+/* ---------- Word no modelo da escola ---------- */
+function wordTurnoSelect(){
+  const ts=turnosUsados(); if(ts.length<2) return '';
+  return `<select id="wordTurno" aria-label="Turno do Word"><option value="all">Word: todos os turnos</option>${ts.map(t=>`<option value="${t}">Word: só ${t.toLowerCase()}</option>`).join('')}</select>`;
+}
+function xmlEsc(s){ return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+const W_FONT='<w:rFonts w:ascii="Agency FB" w:hAnsi="Agency FB" w:cstheme="minorHAnsi"/>';
+function wRpr(extra){ return `<w:rPr>${W_FONT}<w:b/>${extra||''}<w:lang w:eastAsia="pt-BR"/></w:rPr>`; }
+function wPara(text,opt){
+  opt=opt||{}; const rpr=opt.rpr||wRpr();
+  return `<w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/>${opt.jc?`<w:jc w:val="${opt.jc}"/>`:''}${rpr}</w:pPr>${text?`<w:r>${rpr}<w:t xml:space="preserve">${xmlEsc(text)}</w:t></w:r>`:''}</w:p>`;
+}
+function wCell(w,inner,opt){ opt=opt||{}; return `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${opt.span?`<w:gridSpan w:val="${opt.span}"/>`:''}${opt.fill?`<w:shd w:val="clear" w:color="auto" w:fill="${opt.fill}"/>`:''}${opt.vc?'<w:vAlign w:val="center"/>':''}</w:tcPr>${inner}</w:tc>`; }
+function dayLabel(d){ const n=d.toUpperCase(); return /FEIRA$|SÁBADO|DOMINGO/.test(n)?n:n+'-FEIRA'; }
+function segLabel(L){
+  const n=levelName(L).replace(/\b(manh[ãa]|tarde|noite)\b/ig,'').replace(/[()–-]/g,' ').trim();
+  if(/m[ée]dio/i.test(n)) return 'ENSINO MÉDIO';
+  if(/fundamental/i.test(n)) return 'FUNDAMENTAL';
+  return n.toUpperCase();
+}
+function classLabel(c){
+  const m=String(c.name).trim().match(/^(\d+)\s*[º°o]?\s*(?:ano)?\s*[-–]?\s*([A-Za-z])$/i);
+  if(m) return [`${m[1]}º ANO`,segLabel(c.level),`“${m[2].toUpperCase()}”`];
+  return [String(c.name).toUpperCase(),segLabel(c.level)];
+}
+function buildTurnoTable(turno){
+  const days=S.days, nD=days.length;
+  const first=1527, total=16586, colW=Math.floor((total-first)/nD);
+  const widths=[first,...days.map(()=>colW)];
+  const grid=`<w:tblGrid>${widths.map(w=>`<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>`;
+  const o=S.options;
+  const titleTxt=`${o.docTitle||'HORÁRIO DE AULAS'}${o.docYear?` - ANO: ${o.docYear}`:''}${turno!=='Manhã'?` (${turno.toUpperCase()})`:''}`;
+  const titleRpr='<w:rPr><w:rFonts w:cstheme="majorHAnsi"/><w:b/><w:bCs/><w:sz w:val="36"/><w:szCs w:val="36"/><w:lang w:eastAsia="pt-BR"/></w:rPr>';
+  let rows=`<w:tr><w:trPr><w:trHeight w:val="473"/></w:trPr>${wCell(total,wPara(titleTxt,{jc:'center',rpr:titleRpr}),{span:nD+1,fill:'FFFFFF',vc:true})}</w:tr>`;
+  const headRpr=wRpr('<w:sz w:val="28"/><w:szCs w:val="28"/>');
+  const headRow=`<w:tr><w:trPr><w:trHeight w:val="475"/></w:trPr>${wCell(first,wPara('',{jc:'center'}),{fill:'D9E2F3'})}${days.map((d,i)=>wCell(widths[i+1],wPara(dayLabel(d),{jc:'center',rpr:headRpr}),{fill:'D9E2F3',vc:true})).join('')}</w:tr>`;
+  let any=false;
+  Object.keys(S.levels).filter(L=>levelTurno(L)===turno).forEach(L=>{
+    const cls=S.classes.filter(c=>c.level===L); if(!cls.length) return;
+    const P=S.levels[L].periods.length;
+    rows+=headRow;
+    cls.forEach(c=>{
+      const sc=S.schedule[c.id]; any=true;
+      const label=wPara('',{jc:'center',rpr:wRpr('<w:sz w:val="30"/><w:szCs w:val="30"/>')})+classLabel(c).map(x=>wPara(x,{jc:'center'})).join('');
+      const cells=days.map((_,di)=>{
+        let inner='';
+        for(let p=0;p<P;p++){
+          const sid=sc?sc.c[di*P+p]:''; const s=SUBJ(sid);
+          if(!s){ inner+=wPara(''); continue; }
+          const t=T_BY(S.assign[c.id+'|'+sid]);
+          inner+=wPara(`${s.name} – ${t?t.name:'sem professor'}`,{rpr:wRpr(`<w:color w:val="${t?teacherColor(t):'808080'}"/>`)});
+        }
+        return wCell(widths[di+1],inner);
+      }).join('');
+      rows+=`<w:tr><w:trPr><w:cantSplit/><w:trHeight w:val="1389"/></w:trPr>${wCell(first,label,{vc:true})}${cells}</w:tr>`;
+    });
+  });
+  if(!any) return '';
+  return `<w:tbl><w:tblPr><w:tblStyle w:val="Tabelacomgrade"/><w:tblW w:w="${total}" w:type="dxa"/><w:tblInd w:w="-431" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr>${grid}${rows}</w:tbl>`;
+}
+// Documento mínimo quando não há modelo da escola disponível.
+const DOCX_BASE={
+  '[Content_Types].xml':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+  '_rels/.rels':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
+  'word/document.xml':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="284" w:right="1417" w:bottom="568" w:left="567" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>'
+};
+async function exportDocx(which){
+  if(!window.JSZip){ toast('A biblioteca do Word não carregou. Feche e abra o programa de novo.'); return; }
+  if(!hasSchedule()){ toast('Gere o horário antes de baixar o Word.'); return; }
+  const ts=turnosUsados().filter(t=>which==='all'||t===which);
+  const tables=ts.map(buildTurnoTable).filter(Boolean);
+  if(!tables.length){ toast('Não há turmas nesse turno.'); return; }
+  try{
+    let zip; const b64=S.docTemplate||window.MODELO_WORD_B64;
+    if(b64) zip=await JSZip.loadAsync(b64,{base64:true});
+    else { zip=new JSZip(); Object.entries(DOCX_BASE).forEach(([k,v])=>zip.file(k,v)); }
+    let xml=await zip.file('word/document.xml').async('string');
+    const bs=xml.indexOf('<w:body>')+8, se=xml.lastIndexOf('<w:sectPr');
+    const oldBody=xml.slice(bs,se);
+    // mantém o logotipo do modelo (parágrafo com imagem fora das tabelas)
+    let logo='';
+    const lastTbl=oldBody.lastIndexOf('</w:tbl>'); const di=oldBody.indexOf('<w:drawing',Math.max(0,lastTbl));
+    if(di>=0){ const a=Math.max(oldBody.lastIndexOf('<w:p ',di),oldBody.lastIndexOf('<w:p>',di)); const b=oldBody.indexOf('</w:p>',di); if(a>=0&&b>0) logo=oldBody.slice(a,b+6); }
+    const spacer='<w:p><w:pPr><w:spacing w:after="0"/><w:jc w:val="center"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr></w:p>';
+    const pageBreak='<w:p><w:pPr><w:spacing w:after="0"/></w:pPr><w:r><w:br w:type="page"/></w:r></w:p>';
+    const body=spacer+tables.join(pageBreak+spacer)+(logo?'<w:p><w:pPr><w:spacing w:after="0"/></w:pPr></w:p>'+logo:'');
+    xml=xml.slice(0,bs)+body+xml.slice(se);
+    zip.file('word/document.xml',xml);
+    const out=await zip.generateAsync({type:'uint8array',compression:'DEFLATE'});
+    const suf=which==='all'?'':' - '+which;
+    await offerDownload(`Horário ${S.options.docYear||''}${suf}.docx`.replace(/\s+/g,' '),out);
+  }catch(e){ console.error(e); toast('Não foi possível montar o Word. Se usa um modelo próprio, tente voltar ao modelo padrão.'); }
+}
+
+document.addEventListener('click',e=>{
+  const tab=e.target.closest('#tabs button'); if(tab){ TAB=tab.dataset.tab; SEL=null; render(); window.scrollTo(0,0); return; }
+  const el=e.target.closest('[data-act]'); if(!el||el.tagName==='SELECT'||el.tagName==='INPUT') return;
+  if(el.dataset.confirm&&el.dataset.armed!=='1'){
+    el.dataset.armed='1'; const old=el.textContent; el.dataset.old=old; el.textContent=old.length>2?'Confirmar?':'Ok?';
+    setTimeout(()=>{ if(el.isConnected){ el.dataset.armed='0'; el.textContent=el.dataset.old; } },3000); return;
+  }
+  const a=el.dataset.act, tid=el.dataset.tid;
+  switch(a){
+    case 'addTeacher': { const i=$('#newTeacher'); addTeachers(i.value); i.value=''; break; }
+    case 'removeExamples': { const ids=new Set(S.teachers.filter(t=>t.example).map(t=>t.id)); S.teachers=S.teachers.filter(t=>!t.example); Object.keys(S.assign).forEach(k=>{ if(ids.has(S.assign[k])) delete S.assign[k]; }); toast('Exemplos removidos'); changed(); break; }
+    case 'delTeacher': { const t=T_BY(tid); S.teachers=S.teachers.filter(x=>x.id!==tid); Object.keys(S.assign).forEach(k=>{ if(S.assign[k]===tid) delete S.assign[k]; }); toast(`${t?t.name:'Professor'} excluído`); changed(); break; }
+    case 'unassign': delete S.assign[el.dataset.key]; changed(); break;
+    case 'pickClass': { const fs=formState[tid]; const c=el.dataset.cid; fs.classes=fs.classes.includes(c)?fs.classes.filter(x=>x!==c):[...fs.classes,c]; render(); break; }
+    case 'pickAll': { const fs=formState[tid]; const s=SUBJ(fs.subj); const all=S.classes.filter(c=>c.level===s.level&&S.assign[c.id+'|'+s.id]!==tid).map(c=>c.id); fs.classes=fs.classes.length===all.length?[]:all; render(); break; }
+    case 'assign': { const fs=formState[tid]; fs.classes.forEach(c=>{S.assign[c+'|'+fs.subj]=tid;}); const n=fs.classes.length; formState[tid]={subj:'',classes:[]}; toast(`${n} turma(s) atribuída(s)`); changed(); break; }
+    case 'toggleAv': { const t=T_BY(tid); const k=el.dataset.k; const [d,L,p]=k.split('|'); const per=S.levels[L].periods[+p]; const on=!t.unav.includes(k);
+      const keys=[k]; Object.keys(S.levels).forEach(L2=>{ if(L2===L) return; S.levels[L2].periods.forEach((q,qi)=>{ if(q[0]===per[0]&&q[1]===per[1]) keys.push(d+'|'+L2+'|'+qi); }); });
+      keys.forEach(x=>{ t.unav=t.unav.filter(y=>y!==x); if(on) t.unav.push(x); }); changed(); break; }
+    case 'toggleDay': { const t=T_BY(tid); const d=el.dataset.day; const keys=[]; Object.keys(S.levels).forEach(L=>S.levels[L].periods.forEach((_,p)=>keys.push(d+'|'+L+'|'+p)));
+      const allBlocked=keys.every(k=>t.unav.includes(k)); t.unav=t.unav.filter(k=>!keys.includes(k)); if(!allBlocked) t.unav.push(...keys); changed(); break; }
+    case 'delClass': { const c=CLS(el.dataset.cid); S.classes=S.classes.filter(x=>x.id!==c.id); delete S.schedule[c.id]; Object.keys(S.assign).forEach(k=>{ if(k.startsWith(c.id+'|')) delete S.assign[k]; }); toast(`Turma ${c.name} removida`); changed(); break; }
+    case 'addClass': { const L=el.dataset.level; const i=$('#nc-'+L); const n=i.value.trim(); if(!n){ i.focus(); return; } if(S.classes.some(c=>c.name.toLowerCase()===n.toLowerCase())){ toast('Já existe uma turma com esse nome.'); return; } S.classes.push({id:uid(),name:n,level:L}); toast(`Turma ${n} adicionada. Escolha os professores dela na tabela.`); changed(); break; }
+    case 'addSubj': { const L=el.dataset.level; const n=$('#ns-'+L).value.trim(); const w=Math.max(1,Math.min(12,parseInt($('#nw-'+L).value)||1)); if(!n){ $('#ns-'+L).focus(); return; } S.subjects.push({id:uid(),name:n,level:L,weekly:w,hue:hueFor(n)}); clearScheduleLevel(L); toast(`${n} adicionada`); changed(); break; }
+    case 'delSubj': { const s=SUBJ(el.dataset.sid); S.subjects=S.subjects.filter(x=>x.id!==s.id); Object.keys(S.assign).forEach(k=>{ if(k.endsWith('|'+s.id)) delete S.assign[k]; }); Object.values(S.schedule).forEach(sc=>{ sc.c=sc.c.map(x=>x===s.id?'':x); }); toast(`${s.name} excluída`); changed(); break; }
+    case 'generate': startGenerate(); break;
+    case 'cancel': if(RUN) RUN.cancel=true; break;
+    case 'view': VIEW=el.dataset.v; VIEWSEL='all'; SEL=null; render(); break;
+    case 'cell': cellClick(el.dataset.cid,+el.dataset.pos); break;
+    case 'toggleLock': { const sc=S.schedule[SEL.cid]; sc.k[SEL.pos]=sc.k[SEL.pos]?0:1; SEL=null; changed(); break; }
+    case 'clearSel': SEL=null; render(); break;
+    case 'unlockAll': Object.values(S.schedule).forEach(sc=>{ sc.k=sc.k.map(()=>0); }); changed(); break;
+    case 'exportXlsx': exportXlsx(); break;
+    case 'exportDocx': exportDocx(($('#wordTurno')||{}).value||'all'); break;
+    case 'pickTemplate': $('#templateFile').click(); break;
+    case 'resetTemplate': delete S.docTemplate; toast('Voltou ao modelo padrão'); changed(); break;
+    case 'addLevel': addLevel(); break;
+    case 'delLevel': { const L=el.dataset.level; const nm=levelName(L); const cids=new Set(S.classes.filter(c=>c.level===L).map(c=>c.id)); const sids=new Set(S.subjects.filter(x=>x.level===L).map(x=>x.id));
+      S.classes=S.classes.filter(c=>!cids.has(c.id)); S.subjects=S.subjects.filter(x=>!sids.has(x.id)); cids.forEach(id=>delete S.schedule[id]);
+      Object.keys(S.assign).forEach(k=>{const [c,x]=k.split('|'); if(cids.has(c)||sids.has(x)) delete S.assign[k];});
+      S.teachers.forEach(t=>{ t.unav=t.unav.filter(k=>k.split('|')[1]!==L); }); delete S.levels[L]; toast(`Segmento ${nm} excluído`); changed(); break; }
+    case 'addPeriod': { const L=el.dataset.level; const lv=S.levels[L]; const last=lv.periods[lv.periods.length-1]; const e=toMin(last[1])+50; lv.periods.push([last[1],String(Math.floor(e/60)).padStart(2,'0')+':'+String(e%60).padStart(2,'0')]); clearScheduleLevel(L); changed(); break; }
+    case 'delPeriod': { const L=el.dataset.level; const lv=S.levels[L]; if(lv.periods.length<=1) return; const i=+el.dataset.i; lv.periods.splice(i,1);
+      S.teachers.forEach(t=>{ t.unav=t.unav.map(k=>{const [d,L2,p]=k.split('|'); if(L2!==L) return k; if(+p===i) return null; return +p>i?d+'|'+L2+'|'+(p-1):k;}).filter(Boolean); });
+      if(lv.breakAfter>=lv.periods.length) lv.breakAfter=Math.max(0,lv.periods.length-1); clearScheduleLevel(L); changed(); break; }
+    case 'exportJson': offerDownload('horario-escolar-backup.json',JSON.stringify(S,null,1)); break;
+    case 'importJson': $('#importFile').click(); break;
+    case 'resetBlank': S=defaultState(false); toast('Recomeçado com turmas e disciplinas padrão'); changed(); break;
+    case 'resetExample': S=defaultState(true); toast('Exemplo restaurado'); changed(); break;
+  }
+});
+
+document.addEventListener('change',e=>{
+  const el=e.target; const a=el.dataset.act; if(!a) return;
+  switch(a){
+    case 'renameTeacher': { const t=T_BY(el.dataset.tid); const v=el.value.trim(); if(!v){ el.value=t.name; return; } t.name=v; delete t.example; changed(); break; }
+    case 'pickSubj': formState[el.dataset.tid]={subj:el.value,classes:[]}; render(); break;
+    case 'setAssign': if(el.value) S.assign[el.dataset.key]=el.value; else delete S.assign[el.dataset.key]; changed(); break;
+    case 'setAll': { const s=SUBJ(el.dataset.sid); S.classes.filter(c=>c.level===s.level).forEach(c=>{ if(el.value==='__none') delete S.assign[c.id+'|'+s.id]; else S.assign[c.id+'|'+s.id]=el.value; }); changed(); break; }
+    case 'renameSubj': { const s=SUBJ(el.dataset.sid); const v=el.value.trim(); if(!v){ el.value=s.name; return; } s.name=v; changed(); break; }
+    case 'weeklySubj': { const s=SUBJ(el.dataset.sid); s.weekly=Math.max(0,Math.min(12,parseInt(el.value)||0)); clearScheduleLevel(s.level); changed(); break; }
+    case 'intensity': S.options.intensity=el.value; changed({render:false}); break;
+    case 'vsel': VIEWSEL=el.value; render(); break;
+    case 'ptime': { const lv=S.levels[el.dataset.level]; if(!el.value) return; lv.periods[+el.dataset.i][+el.dataset.j]=el.value; changed(); break; }
+    case 'brk': S.levels[el.dataset.level].breakAfter=+el.value; changed(); break;
+    case 'mode': S.options.mode=el.value; changed(); break;
+    case 'opt': S.options[el.dataset.k]=el.checked; changed(); break;
+    case 'maxPD': S.options.maxPD=Math.max(1,Math.min(6,parseInt(el.value)||2)); changed(); break;
+    case 'tcolor': { const t=T_BY(el.dataset.tid); t.color=el.value.replace('#','').toUpperCase(); changed({render:false}); break; }
+    case 'lvName': { const v=el.value.trim(); if(!v){ el.value=levelName(el.dataset.level); return; } S.levels[el.dataset.level].name=v; changed(); break; }
+    case 'lvTurno': S.levels[el.dataset.level].turno=el.value; changed(); break;
+    case 'docOpt': S.options[el.dataset.k]=el.value.trim(); changed({render:false}); break;
+  }
+});
+document.addEventListener('input',e=>{ if(e.target.id==='search'){ SEARCH=e.target.value; const pos=e.target.selectionStart; render(); const s=$('#search'); s.focus(); try{s.setSelectionRange(pos,pos);}catch(_){} } });
+document.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='newTeacher'){ addTeachers(e.target.value); e.target.value=''; setTimeout(()=>$('#newTeacher')&&$('#newTeacher').focus(),0); } if(e.key==='Escape'&&SEL){ SEL=null; render(); } });
+document.addEventListener('paste',e=>{ if(e.target.id!=='newTeacher') return; const txt=(e.clipboardData||window.clipboardData).getData('text'); if(/\n/.test(txt)){ e.preventDefault(); addTeachers(txt); e.target.value=''; } });
+document.addEventListener('toggle',e=>{ const d=e.target; if(d.dataset&&d.dataset.avail){ if(d.open) openAvail.add(d.dataset.avail); else openAvail.delete(d.dataset.avail); } },true);
+$('#importFile').addEventListener('change',e=>{ const f=e.target.files[0]; if(!f) return; const r=new FileReader(); r.onload=()=>{ try{ const st=JSON.parse(r.result); if(!st.levels||!st.classes) throw 0; S=sanitize(st); toast('Cópia carregada'); changed(); }catch(_){ toast('Esse arquivo não é uma cópia válida do Montador de Horários.'); } e.target.value=''; }; r.readAsText(f); });
+
+$('#templateFile').addEventListener('change',e=>{ const f=e.target.files[0]; if(!f) return; const r=new FileReader(); r.onload=async()=>{ try{ const b64=String(r.result).split(',')[1]; const z=await JSZip.loadAsync(b64,{base64:true}); if(!z.file('word/document.xml')) throw 0; S.docTemplate=b64; toast('Modelo do Word trocado'); changed(); }catch(_){ toast('Esse arquivo não é um documento do Word (.docx) válido.'); } e.target.value=''; }; r.readAsDataURL(f); });
+connectStore();
+</script>
